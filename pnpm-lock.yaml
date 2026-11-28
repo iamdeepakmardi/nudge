@@ -231,6 +231,15 @@ importers:
         specifier: ^20.19.43
         version: 20.19.43
 
+  apps/integration-service:
+    dependencies:
+      nats:
+        specifier: ^2.29.3
+        version: 2.29.3
+      pino:
+        specifier: ^10.4.0
+        version: 10.4.0
+
   apps/notification-service:
     dependencies:
       bullmq:
