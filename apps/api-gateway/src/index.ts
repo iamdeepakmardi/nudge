@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import cors from "cors";
 import rateLimit from "express-rate-limit";
 import pino from "pino";
+import client from "prom-client";
 import { env } from "./lib/env.js";
 import authRoutes from "./routes/auth.js";
 import meetingRoutes from "./routes/meetings.js";
@@ -9,6 +10,13 @@ import calendarRoutes from "./routes/calendar.js";
 
 const logger = pino({ name: "api-gateway" });
 const app = express();
+
+client.collectDefaultMetrics();
+const httpDuration = new client.Histogram({
+  name: "http_request_duration_seconds",
+  help: "Duration of HTTP requests in seconds",
+  labelNames: ["method", "path", "status"],
+});
 
 app.use(
   cors({
@@ -27,13 +35,20 @@ app.use(
   })
 );
 
-app.use((req, _res, next) => {
+app.use((req, res, next) => {
+  const end = httpDuration.startTimer({ method: req.method, path: req.path });
+  res.on("finish", () => end({ status: String(res.statusCode) }));
   logger.info({ method: req.method, path: req.path }, "incoming request");
   next();
 });
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok", service: "api-gateway" });
+});
+
+app.get("/metrics", async (_req, res) => {
+  res.set("Content-Type", client.register.contentType);
+  res.end(await client.register.metrics());
 });
 
 app.use("/auth", authRoutes);
