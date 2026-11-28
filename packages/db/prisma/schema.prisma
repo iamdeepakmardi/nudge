@@ -1,0 +1,103 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Plan {
+  free
+  pro
+  team
+}
+
+enum MeetingStatus {
+  scheduled
+  recording
+  processing
+  completed
+  failed
+}
+
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  name         String
+  plan         Plan          @default(free)
+  createdAt    DateTime      @default(now())
+  workspaces   Workspace[]
+  actionItems  ActionItem[]
+  subscription Subscription?
+}
+
+model Workspace {
+  id           String        @id @default(uuid())
+  name         String
+  ownerId      String
+  owner        User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  meetings     Meeting[]
+  integrations Integration[]
+  createdAt    DateTime      @default(now())
+}
+
+model Meeting {
+  id           String        @id @default(uuid())
+  workspaceId  String
+  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  title        String
+  meetingUrl   String
+  status       MeetingStatus @default(scheduled)
+  aiSummary    String?
+  startedAt    DateTime?
+  endedAt      DateTime?
+  createdAt    DateTime      @default(now())
+  participants Participant[]
+  actionItems  ActionItem[]
+
+  @@index([workspaceId, status])
+}
+
+model Participant {
+  id        String  @id @default(uuid())
+  meetingId String
+  meeting   Meeting @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  name      String
+  email     String?
+  talkPct   Int     @default(0)
+}
+
+model ActionItem {
+  id         String   @id @default(uuid())
+  meetingId  String
+  meeting    Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  assigneeId String?
+  assignee   User?    @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+  ownerName  String
+  task       String
+  deadline   String?
+  done       Boolean  @default(false)
+  createdAt  DateTime @default(now())
+}
+
+model Integration {
+  id          String    @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  provider    String
+  enabled     Boolean   @default(false)
+  webhookUrl  String?
+  createdAt   DateTime  @default(now())
+
+  @@unique([workspaceId, provider])
+}
+
+model Subscription {
+  id               String   @id @default(uuid())
+  userId           String   @unique
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stripeCustomerId String   @unique
+  plan             Plan     @default(free)
+  status           String
+  updatedAt        DateTime @updatedAt
+}
