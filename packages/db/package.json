@@ -12,9 +12,12 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@prisma/client": "^7.10.1"
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@types/node": "^26.6.11",
     "prisma": "8.0.0-rc.36"
   }
 }
