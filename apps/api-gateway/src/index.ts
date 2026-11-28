@@ -1,23 +1,22 @@
-import express from "express";
+import express, { type NextFunction, type Request, type Response } from "express";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
 import pino from "pino";
+import { env } from "./lib/env.js";
 import authRoutes from "./routes/auth.js";
 import meetingRoutes from "./routes/meetings.js";
 
 const logger = pino({ name: "api-gateway" });
 const app = express();
-const PORT = Number(process.env.PORT ?? 4000);
 
 app.use(
   cors({
-    origin: process.env.CORS_ORIGIN ?? "http://localhost:3000",
+    origin: env.CORS_ORIGIN,
     credentials: true,
   })
 );
 app.use(express.json());
 
-// Rate limit: 100 requests per minute per IP
 app.use(
   rateLimit({
     windowMs: 60 * 1000,
@@ -27,7 +26,6 @@ app.use(
   })
 );
 
-// Request logging
 app.use((req, _res, next) => {
   logger.info({ method: req.method, path: req.path }, "incoming request");
   next();
@@ -40,6 +38,12 @@ app.get("/health", (_req, res) => {
 app.use("/auth", authRoutes);
 app.use("/api/meetings", meetingRoutes);
 
-app.listen(PORT, () => {
-  logger.info(`API Gateway listening on http://localhost:${PORT}`);
+// Global error handler — prevents stack traces leaking in production
+app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
+  logger.error({ err }, "unhandled error");
+  res.status(500).json({ error: "Internal server error" });
+});
+
+app.listen(env.PORT, () => {
+  logger.info(`API Gateway listening on http://localhost:${env.PORT}`);
 });

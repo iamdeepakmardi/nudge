@@ -1,5 +1,5 @@
 import type { Request, Response, NextFunction } from "express";
-import type { ZodType } from "zod";
+import { z, type ZodType } from "zod";
 
 // Validates req.body at the API boundary using any Zod schema.
 export function validateBody<T>(schema: ZodType<T>) {
@@ -8,7 +8,7 @@ export function validateBody<T>(schema: ZodType<T>) {
     if (!result.success) {
       res.status(400).json({
         error: "Validation failed",
-        details: result.error.flatten(),
+        details: z.flattenError(result.error),
       });
       return;
     }

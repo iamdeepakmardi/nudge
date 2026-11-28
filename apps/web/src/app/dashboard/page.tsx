@@ -1,22 +1,64 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
-import { MOCK_MEETINGS } from "@/lib/mock-data";
-import { Search, Video } from "lucide-react";
+import type { Meeting } from "@nudge/types";
+import { Search, Video, Plus } from "lucide-react";
 
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 const STATUSES = ["all", "completed", "processing", "scheduled"] as const;
 
 export default function DashboardPage() {
+  const [meetings, setMeetings] = useState<Meeting[]>([]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<(typeof STATUSES)[number]>("all");
+  const [title, setTitle] = useState("");
+  const [meetingUrl, setMeetingUrl] = useState("");
+  const [creating, setCreating] = useState(false);
 
-  const filtered = MOCK_MEETINGS.filter((m) => {
-    const matchesQuery = m.title.toLowerCase().includes(query.toLowerCase());
-    const matchesStatus = statusFilter === "all" || m.status === statusFilter;
-    return matchesQuery && matchesStatus;
-  });
+  async function loadMeetings(q: string, status: string) {
+    const token = localStorage.getItem("nudge_token");
+    if (!token) return;
+    const params = new URLSearchParams();
+    if (q) params.set("q", q);
+    if (status !== "all") params.set("status", status);
+    const res = await fetch(`${API_URL}/api/meetings?${params.toString()}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      setMeetings(data.meetings);
+    }
+  }
+
+  useEffect(() => {
+    loadMeetings(query, statusFilter);
+  }, [query, statusFilter]);
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    const token = localStorage.getItem("nudge_token");
+    if (!token) return;
+    setCreating(true);
+    try {
+      const res = await fetch(`${API_URL}/api/meetings`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ title, meetingUrl }),
+      });
+      if (res.ok) {
+        setTitle("");
+        setMeetingUrl("");
+        await loadMeetings(query, statusFilter);
+      }
+    } finally {
+      setCreating(false);
+    }
+  }
 
   return (
     <AppShell>
@@ -26,6 +68,34 @@ export default function DashboardPage() {
           <p className="text-sm text-zinc-400">Your recorded and upcoming calls</p>
         </div>
       </div>
+
+      {/* Create Meeting */}
+      <form onSubmit={handleCreate} className="flex flex-col sm:flex-row gap-2 mb-6">
+        <input
+          type="text"
+          required
+          placeholder="Meeting title..."
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          className="flex-1 px-3 py-2 bg-zinc-900 border border-zinc-800 rounded-md text-sm focus:outline-none focus:border-indigo-500"
+        />
+        <input
+          type="url"
+          required
+          placeholder="https://meet.google.com/..."
+          value={meetingUrl}
+          onChange={(e) => setMeetingUrl(e.target.value)}
+          className="flex-1 px-3 py-2 bg-zinc-900 border border-zinc-800 rounded-md text-sm focus:outline-none focus:border-indigo-500"
+        />
+        <button
+          type="submit"
+          disabled={creating}
+          className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white rounded-md text-sm font-medium"
+        >
+          <Plus className="h-4 w-4" />
+          {creating ? "Adding..." : "Add Meeting"}
+        </button>
+      </form>
 
       {/* Search & Filter */}
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
@@ -58,7 +128,7 @@ export default function DashboardPage() {
 
       {/* Meeting List */}
       <div className="space-y-3">
-        {filtered.map((meeting) => (
+        {meetings.map((meeting) => (
           <Link
             key={meeting.id}
             href={`/meeting/${meeting.id}`}
@@ -78,8 +148,8 @@ export default function DashboardPage() {
             </div>
           </Link>
         ))}
-        {filtered.length === 0 && (
-          <p className="text-sm text-zinc-500 py-8 text-center">No meetings match your filter.</p>
+        {meetings.length === 0 && (
+          <p className="text-sm text-zinc-500 py-8 text-center">No meetings yet. Add one above!</p>
         )}
       </div>
     </AppShell>

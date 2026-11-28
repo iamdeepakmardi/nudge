@@ -3,11 +3,11 @@ import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { prisma } from "@nudge/db";
+import { env } from "../lib/env.js";
 import { authMiddleware } from "../middleware/auth.js";
 import { validateBody } from "../middleware/validate.js";
 
 const router: ExpressRouter = Router();
-const JWT_SECRET = process.env.JWT_SECRET ?? "nudge-dev-secret-change-in-prod";
 
 const SignupSchema = z.object({
   name: z.string().min(1, "Name is required"),
@@ -21,7 +21,7 @@ const LoginSchema = z.object({
 });
 
 function signToken(user: { id: string; email: string; plan: "free" | "pro" | "team" }) {
-  return jwt.sign({ sub: user.id, email: user.email, plan: user.plan }, JWT_SECRET, {
+  return jwt.sign({ sub: user.id, email: user.email, plan: user.plan }, env.JWT_SECRET, {
     expiresIn: "7d",
   });
 }

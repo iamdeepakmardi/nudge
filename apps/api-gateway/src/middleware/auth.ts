@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
+import { env } from "../lib/env.js";
 
 export interface AuthUser {
   sub: string;
@@ -15,7 +16,7 @@ declare global {
   }
 }
 
-const JWT_SECRET = process.env.JWT_SECRET ?? "nudge-dev-secret-change-in-prod";
+// const JWT_SECRET = process.env.JWT_SECRET ?? "nudge-dev-secret-change-in-prod";
 
 export function authMiddleware(req: Request, res: Response, next: NextFunction) {
   const header = req.headers.authorization;
@@ -26,7 +27,7 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction) 
 
   const token = header.slice(7);
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as AuthUser;
+    const decoded = jwt.verify(token, env.JWT_SECRET) as AuthUser;
     req.user = decoded;
     next();
   } catch {
