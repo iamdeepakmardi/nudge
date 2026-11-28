@@ -4,9 +4,11 @@ import { Suspense, useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
+import type { TranscriptSegment } from "@nudge/types";
 import { ArrowLeft, CheckCircle2, Circle } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+const WS_URL = process.env.NEXT_PUBLIC_WS_URL ?? "ws://localhost:4001";
 
 interface MeetingDetail {
   id: string;
@@ -21,6 +23,8 @@ interface MeetingDetail {
 function MeetingDetailContent() {
   const { id } = useParams<{ id: string }>();
   const [meeting, setMeeting] = useState<MeetingDetail | null>(null);
+  const [segments, setSegments] = useState<TranscriptSegment[]>([]);
+  const [interim, setInterim] = useState<TranscriptSegment | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -35,6 +39,42 @@ function MeetingDetailContent() {
         setLoading(false);
       })
       .catch(() => setLoading(false));
+  }, [id]);
+
+  useEffect(() => {
+    if (!id) return;
+    const token = localStorage.getItem("nudge_token");
+    if (!token) return;
+
+    let ws: WebSocket | null = null;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let closed = false;
+
+    function connectWs() {
+      ws = new WebSocket(`${WS_URL}?meetingId=${id}&token=${encodeURIComponent(token!)}`);
+      ws.onmessage = (event) => {
+        const msg = JSON.parse(event.data) as { type: string; payload: TranscriptSegment };
+        if (msg.type !== "transcript.chunk") return;
+        if (msg.payload.isFinal) {
+          setSegments((prev) => [...prev, msg.payload]);
+          setInterim(null);
+        } else {
+          setInterim(msg.payload);
+        }
+      };
+      ws.onclose = () => {
+        if (!closed) {
+          timer = setTimeout(connectWs, 2000);
+        }
+      };
+    }
+
+    connectWs();
+    return () => {
+      closed = true;
+      if (timer) clearTimeout(timer);
+      ws?.close();
+    };
   }, [id]);
 
   return (
@@ -66,10 +106,27 @@ function MeetingDetailContent() {
           <div className="grid lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-6">
               <section className="p-5 rounded-lg border border-zinc-800 bg-zinc-900/40">
-                <h2 className="font-semibold mb-4">Transcript</h2>
-                <p className="text-sm text-zinc-500">
-                  Live transcript streaming will be wired in Phase 5 &amp; 6.
-                </p>
+                <h2 className="font-semibold mb-4">Live Transcript</h2>
+                {segments.length === 0 && !interim ? (
+                  <p className="text-sm text-zinc-500">
+                    Waiting for live transcript chunks...
+                  </p>
+                ) : (
+                  <div className="space-y-3">
+                    {segments.map((seg) => (
+                      <div key={seg.id} className="text-sm">
+                        <span className="font-semibold text-indigo-400 mr-2">{seg.speaker}:</span>
+                        <span className="text-zinc-200">{seg.text}</span>
+                      </div>
+                    ))}
+                    {interim && (
+                      <div className="text-sm opacity-60 italic">
+                        <span className="font-semibold text-indigo-400 mr-2">{interim.speaker}:</span>
+                        <span>{interim.text}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </section>
             </div>
 
