@@ -3,7 +3,7 @@
 
 > [!IMPORTANT]
 > **One app. Every skill on your resume. 14 learning phases.**
-> Say `start Phase N` at any time — I'll teach the concept first, then we build it together.
+> Say `start Phase N` at any time — I'll teach the concept first, then we build it together. always use pnpm to initalise dont make manually
 
 ---
 
@@ -457,10 +457,11 @@ clarity-ai/
 1. 📖  "Start Phase N" → I explain the concept (no code yet)
 2. ❓  You ask questions until it clicks
 3. 🏗️  We spec exactly what we're building in Clarity AI
-4. 🤖  AI writes the code — you read every line
-5. 🔧  You run it, break it, ask "why does this work?"
-6. 🚀  We deploy it
-7. ✅  Next phase
+4. 🛠️  Always use official CLI tools to initialize anything (pnpm init, npx tsc --init, create-next-app, etc.)
+5. 🤖  AI writes the code — you read every line
+6. 🔧  You run it, break it, ask "why does this work?"
+7. 🚀  We deploy it
+8. ✅  Next phase
 ```
 
 > [!TIP]
