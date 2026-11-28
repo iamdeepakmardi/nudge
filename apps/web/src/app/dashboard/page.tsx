@@ -33,7 +33,8 @@ export default function DashboardPage() {
   }
 
   useEffect(() => {
-    loadMeetings(query, statusFilter);
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void loadMeetings(query, statusFilter);
   }, [query, statusFilter]);
 
   async function handleCreate(e: React.FormEvent) {
