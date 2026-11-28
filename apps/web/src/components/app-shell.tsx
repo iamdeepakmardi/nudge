@@ -19,7 +19,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <div>
           <Link href="/" className="flex items-center gap-2 font-semibold text-lg px-2 py-1 mb-6">
             <Mic className="h-5 w-5 text-indigo-400" />
-            <span>Clarity AI</span>
+            <span>Nudge</span>
           </Link>
           <nav className="space-y-1">
             {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
@@ -49,7 +49,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       {/* Main content */}
       <div className="flex-1 flex flex-col">
         <header className="h-14 border-b border-zinc-800 px-6 flex items-center justify-between">
-          <span className="text-sm text-zinc-400 md:hidden font-semibold">Clarity AI</span>
+          <span className="text-sm text-zinc-400 md:hidden font-semibold">Nudge</span>
           <div className="ml-auto flex items-center gap-3">
             <span className="text-xs px-2.5 py-1 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
               Deepak (Owner)

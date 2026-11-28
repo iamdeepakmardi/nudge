@@ -7,7 +7,7 @@ export default function LoginPage() {
       <div className="w-full max-w-sm border border-zinc-800 bg-zinc-900/60 rounded-xl p-8 text-center">
         <div className="flex items-center justify-center gap-2 font-semibold text-xl mb-2">
           <Mic className="h-6 w-6 text-indigo-400" />
-          <span>Clarity AI</span>
+          <span>Nudge</span>
         </div>
         <p className="text-sm text-zinc-400 mb-8">
           Sign in to sync your Google Calendar and auto-join meetings.

@@ -15,7 +15,7 @@ declare global {
   }
 }
 
-const JWT_SECRET = process.env.JWT_SECRET ?? "clarity-dev-secret-change-in-prod";
+const JWT_SECRET = process.env.JWT_SECRET ?? "nudge-dev-secret-change-in-prod";
 
 export function authMiddleware(req: Request, res: Response, next: NextFunction) {
   const header = req.headers.authorization;

@@ -1,5 +1,5 @@
 import { Router, type Router as ExpressRouter } from "express";
-import { MeetingSchema } from "@clarity/types";
+import { MeetingSchema } from "@nudge/types";
 import { authMiddleware } from "../middleware/auth.js";
 import { validateBody } from "../middleware/validate.js";
 

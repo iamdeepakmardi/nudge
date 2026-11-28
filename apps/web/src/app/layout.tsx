@@ -13,7 +13,7 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Clarity AI — Meeting Intelligence",
+  title: "Nudge — Meeting Intelligence",
   description: "Real-time AI transcription, summaries, and action items.",
 };
 

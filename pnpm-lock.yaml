@@ -187,7 +187,7 @@ importers:
 
   apps/api-gateway:
     dependencies:
-      '@clarity/types':
+      '@nudge/types':
         specifier: workspace:*
         version: link:../../packages/types
       express:
@@ -221,7 +221,7 @@ importers:
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.9.0(@types/react@19.3.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@clarity/types':
+      '@nudge/types':
         specifier: workspace:*
         version: link:../../packages/types
       '@reduxjs/toolkit':

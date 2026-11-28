@@ -9,4 +9,4 @@
 
 ## 2. What We Built
 - [.env](file:///Users/deepakmardi/dev/nudge/.env) — Supabase `DATABASE_URL` and `DIRECT_URL` (gitignored).
-- [packages/db/prisma/schema.prisma](file:///Users/deepakmardi/dev/nudge/packages/db/prisma/schema.prisma) — Full Clarity AI relational schema.
+- [packages/db/prisma/schema.prisma](file:///Users/deepakmardi/dev/nudge/packages/db/prisma/schema.prisma) — Full Nudge relational schema.

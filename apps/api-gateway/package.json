@@ -13,7 +13,7 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@clarity/types": "workspace:*",
+    "@nudge/types": "workspace:*",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
     "jsonwebtoken": "^9.0.3",

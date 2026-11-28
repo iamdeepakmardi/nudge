@@ -1,4 +1,4 @@
-import type { Meeting, TranscriptSegment } from "@clarity/types";
+import type { Meeting, TranscriptSegment } from "@nudge/types";
 
 export interface ActionItem {
   id: string;

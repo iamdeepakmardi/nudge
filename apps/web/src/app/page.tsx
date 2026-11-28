@@ -7,7 +7,7 @@ export default function LandingPage() {
       <header className="border-b border-zinc-800 px-6 h-16 flex items-center justify-between max-w-6xl w-full mx-auto">
         <div className="flex items-center gap-2 font-semibold text-lg">
           <Mic className="h-5 w-5 text-indigo-400" />
-          <span>Clarity AI</span>
+          <span>Nudge</span>
         </div>
         <div className="flex items-center gap-3">
           <Link href="/login" className="text-sm text-zinc-300 hover:text-white px-3 py-1.5">
@@ -30,7 +30,7 @@ export default function LandingPage() {
           Never take meeting notes again.
         </h1>
         <p className="text-zinc-400 text-lg max-w-2xl mb-10">
-          Clarity AI joins your Zoom and Google Meet calls, transcribes speech in real time, and
+          Nudge joins your Zoom and Google Meet calls, transcribes speech in real time, and
           extracts summaries, action items, and decisions automatically.
         </p>
         <div className="flex flex-wrap gap-4 justify-center mb-16">

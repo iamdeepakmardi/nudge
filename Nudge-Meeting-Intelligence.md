@@ -1,4 +1,4 @@
-# 🎙️ Clarity AI — AI Meeting Intelligence SaaS
+# 🎙️ Nudge — AI Meeting Intelligence SaaS
 ### *Modeled after Fireflies.ai ($14M raised, 500k users) · Fathom · Otter.ai*
 
 > [!IMPORTANT]
@@ -7,15 +7,15 @@
 
 ---
 
-see [ClarityAI-Meeting-Intelligence.md](file;file:///Users/deepakmardi/dev/nudge/ClarityAI-Meeting-Intelligence.md) the goal is to teach me all the technologies and make me interview ready while documenting and while building this  
+see [NudgeAI-Meeting-Intelligence.md](file;file:///Users/deepakmardi/dev/nudge/NudgeAI-Meeting-Intelligence.md) the goal is to teach me all the technologies and make me interview ready while documenting and while building this  
 
 ## The Pitch (for your resume & interviews)
 
-> *"Built Clarity AI — a full-stack AI meeting intelligence SaaS where a bot joins Zoom/Google Meet calls, streams audio in real-time, transcribes speech with Deepgram, and runs an LLM pipeline to extract summaries, action items, and decisions. Engineered across 7 microservices: a Go billing service, Python AI pipeline, Node.js event bus, real-time WebSocket gateway, and a Next.js dashboard — deployed on AWS EC2, Cloudflare, and Vercel with full Prometheus observability."*
+> *"Built Nudge — a full-stack AI meeting intelligence SaaS where a bot joins Zoom/Google Meet calls, streams audio in real-time, transcribes speech with Deepgram, and runs an LLM pipeline to extract summaries, action items, and decisions. Engineered across 7 microservices: a Go billing service, Python AI pipeline, Node.js event bus, real-time WebSocket gateway, and a Next.js dashboard — deployed on AWS EC2, Cloudflare, and Vercel with full Prometheus observability."*
 
 ---
 
-## What Clarity AI Does
+## What Nudge Does
 
 | Feature | Description |
 |---|---|
@@ -146,7 +146,7 @@ flowchart TD
 ## Monorepo Structure
 
 ```
-clarity-ai/
+nudge/
 ├── apps/
 │   ├── web/                     # Next.js (Phase 2, 11)
 │   ├── api-gateway/             # Express (Phase 4)
@@ -360,7 +360,7 @@ clarity-ai/
 - Auto-join: 2 mins before a meeting, bot-service is triggered automatically
 - Role-based workspace: invite team members, set permissions
 
-**Deliverable:** Sign in with Google → see your calendar meetings → Clarity AI automatically joins your next Google Meet. Zero manual setup.
+**Deliverable:** Sign in with Google → see your calendar meetings → Nudge automatically joins your next Google Meet. Zero manual setup.
 
 ---
 
@@ -456,7 +456,7 @@ clarity-ai/
 ```
 1. 📖  "Start Phase N" → I explain the concept (no code yet)
 2. ❓  You ask questions until it clicks
-3. 🏗️  We spec exactly what we're building in Clarity AI
+3. 🏗️  We spec exactly what we're building in Nudge
 4. 🛠️  Always use official CLI tools to initialize anything (pnpm init, npx tsc --init, create-next-app, etc.)
 5. 🤖  AI writes the code — you read every line
 6. 🔧  You run it, break it, ask "why does this work?"
