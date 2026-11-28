@@ -1,4 +1,11 @@
 import { z } from "zod";
+export const MeetingStatusSchema = z.enum([
+    "scheduled",
+    "recording",
+    "processing",
+    "completed",
+    "failed",
+]);
 // Zod v4 uses top-level format validators (z.uuid, z.email, z.iso.datetime)
 // instead of chained z.string().uuid() for better tree-shaking.
 export const UserSchema = z.object({
@@ -8,13 +15,6 @@ export const UserSchema = z.object({
     plan: z.enum(["free", "pro", "team"]),
     createdAt: z.iso.datetime(),
 });
-export const MeetingStatusSchema = z.enum([
-    "scheduled",
-    "recording",
-    "processing",
-    "completed",
-    "failed",
-]);
 export const MeetingSchema = z.object({
     id: z.uuid(),
     workspaceId: z.uuid(),
