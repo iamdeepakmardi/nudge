@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Mic, Sparkles, Search, Zap } from "lucide-react";
+import { LandingNav } from "@/components/landing-nav";
 
 export default function LandingPage() {
   return (
@@ -9,17 +10,7 @@ export default function LandingPage() {
           <Mic className="h-5 w-5 text-indigo-400" />
           <span>Nudge</span>
         </div>
-        <div className="flex items-center gap-3">
-          <Link href="/login" className="text-sm text-zinc-300 hover:text-white px-3 py-1.5">
-            Sign in
-          </Link>
-          <Link
-            href="/dashboard"
-            className="text-sm bg-indigo-600 hover:bg-indigo-500 text-white px-4 py-2 rounded-md font-medium"
-          >
-            Open Dashboard
-          </Link>
-        </div>
+        <LandingNav />
       </header>
 
       <main className="flex-1 flex flex-col items-center justify-center text-center px-6 py-20 max-w-4xl mx-auto">
