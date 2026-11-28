@@ -31,6 +31,28 @@ router.get("/", async (req, res) => {
   res.json({ meetings });
 });
 
+// GET /api/meetings/search?q=... (GIN full-text search)
+router.get("/search", async (req, res) => {
+  const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
+  if (!q) {
+    res.json({ meetings: [] });
+    return;
+  }
+
+  const meetings = await prisma.$queryRaw`
+    SELECT m.id, m.title, m."meetingUrl", m.status, m."createdAt"
+    FROM "Meeting" m
+    JOIN "Workspace" w ON w.id = m."workspaceId"
+    WHERE w."ownerId" = ${req.user!.sub}
+      AND to_tsvector('english', m.title || ' ' || coalesce(m."aiSummary", ''))
+          @@ plainto_tsquery('english', ${q})
+    ORDER BY m."createdAt" DESC
+    LIMIT 50
+  `;
+
+  res.json({ meetings });
+});
+
 // GET /api/meetings/:id
 router.get("/:id", async (req, res) => {
   const meeting = await prisma.meeting.findFirst({
