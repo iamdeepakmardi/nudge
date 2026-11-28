@@ -30,6 +30,7 @@ export default function LoginPage() {
         return;
       }
       localStorage.setItem("nudge_token", data.token);
+      document.cookie = `nudge_token=${data.token}; path=/; max-age=604800; SameSite=Lax`;
       router.push("/dashboard");
     } catch {
       setError("Could not reach API server");

@@ -1,16 +1,67 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { LayoutDashboard, Settings, Mic } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { LayoutDashboard, Settings, Mic, LogOut } from "lucide-react";
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 
+interface AuthUser {
+  id: string;
+  name: string;
+  email: string;
+  plan: "free" | "pro" | "team";
+}
+
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [user, setUser] = useState<AuthUser | null>(null);
+  const [checking, setChecking] = useState(true);
+
+  useEffect(() => {
+    const token = localStorage.getItem("nudge_token");
+    if (!token) {
+      router.replace("/login");
+      return;
+    }
+
+    fetch(`${API_URL}/auth/me`, {
+      headers: { Authorization: `Bearer ${token}` },
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error("Unauthorized");
+        return res.json();
+      })
+      .then((data) => {
+        setUser(data.user);
+        setChecking(false);
+      })
+      .catch(() => {
+        localStorage.removeItem("nudge_token");
+        router.replace("/login");
+      });
+  }, [router]);
+
+  function handleLogout() {
+    localStorage.removeItem("nudge_token");
+    document.cookie = "nudge_token=; path=/; max-age=0";
+    router.replace("/login");
+  }
+
+  if (checking) {
+    return (
+      <div className="min-h-screen bg-zinc-950 text-zinc-400 flex items-center justify-center text-sm">
+        Checking session...
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen flex bg-zinc-950 text-zinc-100">
@@ -41,8 +92,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             })}
           </nav>
         </div>
-        <div className="px-3 py-2 text-xs text-zinc-500 border-t border-zinc-800">
-          Free Plan · 3 meetings/mo
+        <div className="px-3 py-2 text-xs text-zinc-500 border-t border-zinc-800 capitalize">
+          {user?.plan ?? "free"} Plan
         </div>
       </aside>
 
@@ -52,8 +103,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <span className="text-sm text-zinc-400 md:hidden font-semibold">Nudge</span>
           <div className="ml-auto flex items-center gap-3">
             <span className="text-xs px-2.5 py-1 rounded-full bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">
-              Deepak (Owner)
+              {user?.name}
             </span>
+            <button
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 text-xs text-zinc-400 hover:text-white px-2 py-1 rounded-md hover:bg-zinc-900"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign out
+            </button>
           </div>
         </header>
         <main className="flex-1 p-6 max-w-6xl w-full mx-auto">{children}</main>
