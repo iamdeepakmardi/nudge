@@ -1,10 +1,20 @@
 package main
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"testing"
+
+	"github.com/nudge/billing-service/internal/config"
+	"github.com/nudge/billing-service/internal/db"
+	"github.com/nudge/billing-service/internal/dodo"
+	httpapi "github.com/nudge/billing-service/internal/http"
+	"github.com/nudge/billing-service/internal/plans"
 )
 
 func TestVerifySignature(t *testing.T) {
@@ -18,24 +28,46 @@ func TestVerifySignature(t *testing.T) {
 	mac.Write([]byte(webhookID + "." + timestamp + "." + string(body)))
 	sig := "v1," + base64.StdEncoding.EncodeToString(mac.Sum(nil))
 
-	if !verifySignature(body, webhookID, timestamp, sig, secret) {
+	if !dodo.VerifySignature(body, webhookID, timestamp, sig, secret) {
 		t.Fatal("expected valid signature to pass")
 	}
-	if verifySignature(body, webhookID, timestamp, "v1,invalid", secret) {
+	if dodo.VerifySignature(body, webhookID, timestamp, "v1,invalid", secret) {
 		t.Fatal("expected invalid signature to fail")
 	}
 }
 
 func TestResolvePlan(t *testing.T) {
-	var ev DodoEvent
-	ev.Type = "subscription.active"
-	ev.Data.Plan = "team"
-	if got := resolvePlan(ev); got != "team" {
+	if got := plans.ResolveFromWebhook("subscription.active", "team", "active"); got != "team" {
 		t.Fatalf("expected team, got %s", got)
 	}
-
-	ev.Type = "subscription.cancelled"
-	if got := resolvePlan(ev); got != "free" {
+	if got := plans.ResolveFromWebhook("subscription.cancelled", "team", "cancelled"); got != "free" {
 		t.Fatalf("expected free on cancel, got %s", got)
+	}
+}
+
+func TestCheckoutAndGetBillingHandlers(t *testing.T) {
+	handler := httpapi.NewHandler(config.Config{}, db.NewStore(nil))
+	routes := handler.Routes()
+
+	req := httptest.NewRequest(http.MethodPost, "/checkout", bytes.NewBufferString(`{"userId":"user-1","plan":"pro"}`))
+	rec := httptest.NewRecorder()
+	routes.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200 from checkout, got %d", rec.Code)
+	}
+
+	var resp map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("invalid json response: %v", err)
+	}
+	if resp["plan"] != "pro" {
+		t.Fatalf("expected plan pro, got %v", resp["plan"])
+	}
+
+	req2 := httptest.NewRequest(http.MethodGet, "/billing/user-1", nil)
+	rec2 := httptest.NewRecorder()
+	routes.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("expected 200 from getBilling, got %d", rec2.Code)
 	}
 }

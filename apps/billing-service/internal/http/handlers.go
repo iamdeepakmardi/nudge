@@ -1,0 +1,251 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"sync/atomic"
+
+	"github.com/nudge/billing-service/internal/config"
+	"github.com/nudge/billing-service/internal/db"
+	"github.com/nudge/billing-service/internal/dodo"
+	"github.com/nudge/billing-service/internal/plans"
+)
+
+type Handler struct {
+	cfg               config.Config
+	store             *db.Store
+	webhooksProcessed uint64
+	webhooksFailed    uint64
+}
+
+func NewHandler(cfg config.Config, store *db.Store) *Handler {
+	return &Handler{cfg: cfg, store: store}
+}
+
+func (h *Handler) Routes() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /health", h.health)
+	mux.HandleFunc("GET /metrics", h.metrics)
+	mux.HandleFunc("GET /billing/{userId}", h.getBilling)
+	mux.HandleFunc("POST /checkout", h.checkout)
+	mux.HandleFunc("POST /portal", h.portal)
+	mux.HandleFunc("POST /cancel", h.cancel)
+	mux.HandleFunc("GET /invoices/{userId}", h.getInvoices)
+	mux.HandleFunc("GET /usage/{userId}", h.getUsage)
+	mux.HandleFunc("POST /webhooks/dodo", h.dodoWebhook)
+	return mux
+}
+
+func writeJSON(w http.ResponseWriter, status int, payload any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(payload)
+}
+
+func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{
+		"status":  "ok",
+		"service": "billing-service",
+	})
+}
+
+func (h *Handler) metrics(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4")
+	_, _ = fmt.Fprintf(
+		w,
+		"# HELP billing_webhooks_total Total processed Dodo billing webhooks\n# TYPE billing_webhooks_total counter\nbilling_webhooks_total %d\n# HELP billing_webhooks_failed_total Total failed Dodo billing webhooks\n# TYPE billing_webhooks_failed_total counter\nbilling_webhooks_failed_total %d\n",
+		atomic.LoadUint64(&h.webhooksProcessed),
+		atomic.LoadUint64(&h.webhooksFailed),
+	)
+}
+
+func (h *Handler) getBilling(w http.ResponseWriter, r *http.Request) {
+	userID := r.PathValue("userId")
+	if userID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "userId is required"})
+		return
+	}
+
+	summary, err := h.store.GetBilling(userID)
+	if errors.Is(err, db.ErrUserNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "User not found"})
+		return
+	}
+	if err != nil {
+		log.Printf("getBilling error: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, summary)
+}
+
+type checkoutRequest struct {
+	UserID string `json:"userId"`
+	Plan   string `json:"plan"`
+}
+
+func (h *Handler) checkout(w http.ResponseWriter, r *http.Request) {
+	var req checkoutRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
+		return
+	}
+	if req.UserID == "" || !plans.IsValid(req.Plan) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "valid userId and plan are required"})
+		return
+	}
+
+	if h.cfg.DodoCheckoutURL != "" && req.Plan != plans.Free {
+		writeJSON(w, http.StatusOK, map[string]string{
+			"checkoutUrl": fmt.Sprintf("%s?plan=%s&userId=%s", h.cfg.DodoCheckoutURL, req.Plan, req.UserID),
+		})
+		return
+	}
+
+	customerID := fmt.Sprintf("dodo_demo_%s", req.UserID)
+	summary, err := h.store.UpsertSubscription(req.UserID, customerID, req.Plan, plans.StatusForPlan(req.Plan))
+	if errors.Is(err, db.ErrUserNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "User not found"})
+		return
+	}
+	if err != nil {
+		log.Printf("checkout error: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, summary)
+}
+
+type userActionRequest struct {
+	UserID string `json:"userId"`
+}
+
+func (h *Handler) portal(w http.ResponseWriter, r *http.Request) {
+	var req userActionRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.UserID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "userId is required"})
+		return
+	}
+
+	summary, err := h.store.GetBilling(req.UserID)
+	if errors.Is(err, db.ErrUserNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "User not found"})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+
+	portalURL := ""
+	if h.cfg.DodoCheckoutURL != "" {
+		portalURL = fmt.Sprintf("%s?portal=1&userId=%s", h.cfg.DodoCheckoutURL, req.UserID)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"portalUrl": portalURL,
+		"plan":      summary.Plan,
+		"mode":      map[bool]string{true: "dodo", false: "local"}[portalURL != ""],
+	})
+}
+
+func (h *Handler) cancel(w http.ResponseWriter, r *http.Request) {
+	var req userActionRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.UserID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "userId is required"})
+		return
+	}
+
+	summary, err := h.store.CancelSubscription(req.UserID)
+	if errors.Is(err, db.ErrUserNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "User not found"})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, summary)
+}
+
+func (h *Handler) getInvoices(w http.ResponseWriter, r *http.Request) {
+	userID := r.PathValue("userId")
+	if userID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "userId is required"})
+		return
+	}
+
+	invoices, err := h.store.ListInvoices(userID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"invoices": invoices})
+}
+
+func (h *Handler) getUsage(w http.ResponseWriter, r *http.Request) {
+	userID := r.PathValue("userId")
+	if userID == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "userId is required"})
+		return
+	}
+
+	usage, err := h.store.GetUsage(userID)
+	if errors.Is(err, db.ErrUserNotFound) {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "User not found"})
+		return
+	}
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "database error"})
+		return
+	}
+	writeJSON(w, http.StatusOK, usage)
+}
+
+func (h *Handler) dodoWebhook(w http.ResponseWriter, r *http.Request) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		atomic.AddUint64(&h.webhooksFailed, 1)
+		http.Error(w, "bad body", http.StatusBadRequest)
+		return
+	}
+
+	webhookID := r.Header.Get("webhook-id")
+	timestamp := r.Header.Get("webhook-timestamp")
+	signature := r.Header.Get("webhook-signature")
+
+	if !dodo.VerifySignature(body, webhookID, timestamp, signature, h.cfg.DodoWebhookSecret) {
+		atomic.AddUint64(&h.webhooksFailed, 1)
+		http.Error(w, "invalid signature", http.StatusUnauthorized)
+		return
+	}
+
+	var event dodo.DodoEvent
+	if err := json.Unmarshal(body, &event); err != nil {
+		atomic.AddUint64(&h.webhooksFailed, 1)
+		http.Error(w, "invalid json", http.StatusBadRequest)
+		return
+	}
+
+	if dup, _ := h.store.RecordWebhookEvent(webhookID); dup {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "duplicate_ignored"})
+		return
+	}
+
+	if err := h.store.ApplyWebhookUpdate(event); err != nil {
+		atomic.AddUint64(&h.webhooksFailed, 1)
+		log.Printf("failed updating subscription in postgres: %v", err)
+		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+
+	atomic.AddUint64(&h.webhooksProcessed, 1)
+	log.Printf("processed Dodo event: type=%s subscription=%s", event.Type, event.Data.SubscriptionID)
+	writeJSON(w, http.StatusOK, map[string]string{"status": "processed"})
+}
