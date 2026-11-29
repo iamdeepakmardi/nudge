@@ -7,6 +7,8 @@ import { env } from "./lib/env.js";
 import authRoutes from "./routes/auth.js";
 import meetingRoutes from "./routes/meetings.js";
 import calendarRoutes from "./routes/calendar.js";
+import integrationRoutes from "./routes/integrations.js";
+import billingRoutes from "./routes/billing.js";
 
 const logger = pino({ name: "api-gateway" });
 const app = express();
@@ -24,7 +26,7 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json());
+app.use(express.json({ limit: "25mb" }));
 
 app.use(
   rateLimit({
@@ -54,6 +56,8 @@ app.get("/metrics", async (_req, res) => {
 app.use("/auth", authRoutes);
 app.use("/api/meetings", meetingRoutes);
 app.use("/api/calendar", calendarRoutes);
+app.use("/api/integrations", integrationRoutes);
+app.use("/api/billing", billingRoutes);
 
 // Global error handler — prevents stack traces leaking in production
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {

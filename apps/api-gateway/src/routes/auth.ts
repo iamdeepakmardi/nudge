@@ -4,6 +4,7 @@ import jwt from "jsonwebtoken";
 import { z } from "zod";
 import { prisma } from "@nudge/db";
 import { env } from "../lib/env.js";
+import { seedWorkspaceDemoMeetings } from "../lib/seed.js";
 import { authMiddleware } from "../middleware/auth.js";
 import { validateBody } from "../middleware/validate.js";
 
@@ -46,11 +47,31 @@ router.post("/signup", validateBody(SignupSchema), async (req, res) => {
         create: { name: `${name}'s Workspace` },
       },
     },
-    select: { id: true, name: true, email: true, plan: true, createdAt: true },
+    select: {
+      id: true,
+      name: true,
+      email: true,
+      plan: true,
+      createdAt: true,
+      workspaces: { select: { id: true } },
+    },
   });
 
+  if (user.workspaces[0]?.id) {
+    await seedWorkspaceDemoMeetings(user.workspaces[0].id).catch(() => {});
+  }
+
   const token = signToken(user);
-  res.status(201).json({ token, user });
+  res.status(201).json({
+    token,
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      plan: user.plan,
+      createdAt: user.createdAt,
+    },
+  });
 });
 
 router.post("/login", validateBody(LoginSchema), async (req, res) => {
