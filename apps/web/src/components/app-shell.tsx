@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LayoutDashboard, Settings, Mic, LogOut } from "lucide-react";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+import { apiFetch, clearAuthTokens } from "@/lib/api";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -28,13 +27,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const token = localStorage.getItem("nudge_token");
     if (!token) {
+      clearAuthTokens();
       router.replace("/login");
       return;
     }
 
-    fetch(`${API_URL}/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` },
-    })
+    apiFetch("/auth/me")
       .then((res) => {
         if (!res.ok) throw new Error("Unauthorized");
         return res.json();
@@ -44,14 +42,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         setChecking(false);
       })
       .catch(() => {
-        localStorage.removeItem("nudge_token");
+        clearAuthTokens();
         router.replace("/login");
       });
   }, [router]);
 
-  function handleLogout() {
-    localStorage.removeItem("nudge_token");
-    document.cookie = "nudge_token=; path=/; max-age=0";
+  async function handleLogout() {
+    const refreshToken = localStorage.getItem("nudge_refresh_token") ?? undefined;
+    await apiFetch("/auth/logout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refreshToken }),
+    }).catch(() => {});
+    clearAuthTokens();
     router.replace("/login");
   }
 

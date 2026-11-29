@@ -32,7 +32,7 @@ export default function LandingPage() {
             Get Started Free
           </Link>
           <Link
-            href="/dashboard"
+            href="/signup"
             className="border border-zinc-700 hover:bg-zinc-900 text-zinc-200 px-6 py-3 rounded-md font-medium"
           >
             View Demo Dashboard

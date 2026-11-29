@@ -4,8 +4,7 @@ import { SubmitEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Mic } from "lucide-react";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
+import { API_URL, saveAuthTokens } from "@/lib/api";
 
 export default function SignupPage() {
   const router = useRouter();
@@ -30,8 +29,7 @@ export default function SignupPage() {
         setError(data.error ?? "Signup failed");
         return;
       }
-      localStorage.setItem("nudge_token", data.token);
-      document.cookie = `nudge_token=${data.token}; path=/; max-age=604800; SameSite=Lax`;
+      saveAuthTokens(data.token, data.refreshToken);
       router.push("/dashboard");
     } catch {
       setError("Could not reach API server");
