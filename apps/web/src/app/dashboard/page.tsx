@@ -4,13 +4,21 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import type { Meeting } from "@nudge/types";
-import { Search, Video, Plus } from "lucide-react";
+import { Calendar, Search, Video, Plus } from "lucide-react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 const STATUSES = ["all", "completed", "processing", "scheduled"] as const;
 
+interface CalendarEvent {
+  id: string;
+  summary?: string;
+  hangoutLink?: string;
+  start?: { dateTime?: string };
+}
+
 export default function DashboardPage() {
   const [meetings, setMeetings] = useState<Meeting[]>([]);
+  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<(typeof STATUSES)[number]>("all");
   const [title, setTitle] = useState("");
@@ -37,8 +45,24 @@ export default function DashboardPage() {
     void loadMeetings(query, statusFilter);
   }, [query, statusFilter]);
 
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
+  useEffect(() => {
+    const token = localStorage.getItem("nudge_token");
+    const googleToken = localStorage.getItem("nudge_google_token");
+    if (!token || !googleToken) return;
+    fetch(`${API_URL}/api/calendar/events`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "x-google-token": googleToken,
+      },
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (Array.isArray(data?.events)) setCalendarEvents(data.events);
+      })
+      .catch(() => {});
+  }, []);
+
+  async function createMeeting(meetingTitle: string, url: string) {
     const token = localStorage.getItem("nudge_token");
     if (!token) return;
     setCreating(true);
@@ -49,7 +73,7 @@ export default function DashboardPage() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ title, meetingUrl }),
+        body: JSON.stringify({ title: meetingTitle, meetingUrl: url }),
       });
       if (res.ok) {
         setTitle("");
@@ -59,6 +83,11 @@ export default function DashboardPage() {
     } finally {
       setCreating(false);
     }
+  }
+
+  async function handleCreate(e: React.FormEvent) {
+    e.preventDefault();
+    await createMeeting(title, meetingUrl);
   }
 
   return (
@@ -97,6 +126,37 @@ export default function DashboardPage() {
           {creating ? "Adding..." : "Add Meeting"}
         </button>
       </form>
+
+      {/* Google Calendar Upcoming Events */}
+      {calendarEvents.length > 0 && (
+        <div className="mb-6 p-4 rounded-lg border border-zinc-800 bg-zinc-900/30">
+          <div className="flex items-center gap-2 text-xs font-semibold text-indigo-400 mb-3">
+            <Calendar className="h-3.5 w-3.5" />
+            Upcoming Google Calendar Meetings
+          </div>
+          <div className="space-y-2">
+            {calendarEvents.slice(0, 3).map((ev) => (
+              <div key={ev.id} className="flex items-center justify-between gap-3 text-sm">
+                <div className="truncate">
+                  <span className="text-zinc-200">{ev.summary ?? "Untitled event"}</span>
+                  {ev.start?.dateTime && (
+                    <span className="text-xs text-zinc-500 ml-2">
+                      {new Date(ev.start.dateTime).toLocaleString()}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => createMeeting(ev.summary ?? "Calendar Meeting", ev.hangoutLink!)}
+                  className="px-2.5 py-1 rounded text-xs bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 shrink-0"
+                >
+                  Import
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Search & Filter */}
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
