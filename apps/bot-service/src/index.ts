@@ -1,0 +1,110 @@
+import express, { type Express } from "express";
+import { connect, StringCodec, type NatsConnection } from "nats";
+import { z } from "zod";
+import { initObservability } from "@nudge/observability";
+import { BotJoinRequestSchema } from "@nudge/types";
+import { env } from "./config/env.js";
+import { createBotProvider } from "./providers/bot-provider.js";
+import { BotOrchestrator, PrismaBotRepository } from "./services/bot-orchestrator.js";
+
+const obs = initObservability({ serviceName: "bot-service" });
+const logger = obs.logger;
+const app: Express = express();
+app.use(express.json());
+app.use(obs.expressMetricsMiddleware());
+
+let natsConn: NatsConnection | null = null;
+const provider = createBotProvider();
+const repo = new PrismaBotRepository();
+const orchestrator = new BotOrchestrator(provider, repo, logger, () => natsConn);
+
+app.get("/health", (_req, res) => {
+  res.json({ status: "ok", service: "bot-service", provider: provider.name });
+});
+
+app.get("/metrics", obs.expressMetricsHandler());
+
+app.post("/bots/join", async (req, res) => {
+  const parsed = BotJoinRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid join request", details: parsed.error.issues });
+    return;
+  }
+  try {
+    const session = await orchestrator.join(parsed.data);
+    res.status(202).json({ session });
+  } catch (err) {
+    logger.error({ err }, "bot join failed");
+    res.status(502).json({ error: err instanceof Error ? err.message : "Failed to join meeting" });
+  }
+});
+
+const LeaveSchema = z.object({ meetingId: z.uuid() });
+app.post("/bots/leave", async (req, res) => {
+  const parsed = LeaveSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Valid meetingId is required" });
+    return;
+  }
+  try {
+    const session = await orchestrator.leave(parsed.data.meetingId);
+    res.json({ session });
+  } catch (err) {
+    res.status(404).json({ error: err instanceof Error ? err.message : "Failed to leave meeting" });
+  }
+});
+
+app.get("/bots/:meetingId/status", async (req, res) => {
+  try {
+    const session = await orchestrator.status(String(req.params.meetingId));
+    res.json({ session });
+  } catch (err) {
+    res.status(404).json({ error: err instanceof Error ? err.message : "Meeting not found" });
+  }
+});
+
+app.post("/webhooks/recall", async (req, res) => {
+  await orchestrator.handleRecallWebhook(req.body);
+  res.json({ received: true });
+});
+
+app.use(obs.expressErrorHandler());
+
+async function startNats() {
+  try {
+    natsConn = await connect({ servers: env.NATS_URL, maxReconnectAttempts: -1 });
+    const sc = StringCodec();
+    logger.info({ natsUrl: env.NATS_URL }, "bot-service connected to NATS");
+
+    const sub = natsConn.subscribe("meeting.started");
+    for await (const msg of sub) {
+      try {
+        const data = JSON.parse(sc.decode(msg.data)) as {
+          meetingId?: string;
+          meetingUrl?: string;
+          recordingMode?: string;
+        };
+        if (data.meetingId && data.meetingUrl && data.recordingMode === "bot") {
+          await orchestrator.join({
+            meetingId: data.meetingId,
+            meetingUrl: data.meetingUrl,
+            triggerPipeline: true,
+          });
+        }
+      } catch (err) {
+        logger.warn({ err }, "failed handling meeting.started event");
+      }
+    }
+  } catch (err) {
+    logger.warn({ err }, "NATS not reachable yet — bot-service running in HTTP-only mode");
+  }
+}
+
+if (process.env.NODE_ENV !== "test") {
+  app.listen(env.PORT, () => {
+    logger.info(`Bot Service listening on http://localhost:${env.PORT} (provider=${provider.name})`);
+    void startNats();
+  });
+}
+
+export { app, orchestrator };
