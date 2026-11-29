@@ -1,10 +1,13 @@
+import http from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import { connect, StringCodec } from "nats";
 import jwt from "jsonwebtoken";
-import pino from "pino";
+import { resolveMeetingAccess } from "@nudge/db";
+import { initObservability } from "@nudge/observability";
 import { TranscriptSegmentSchema, type TranscriptSegment } from "@nudge/types";
 
-const logger = pino({ name: "streaming-gateway" });
+const obs = initObservability({ serviceName: "streaming-gateway" });
+const logger = obs.logger;
 const PORT = Number(process.env.PORT ?? 4001);
 const NATS_URL = process.env.NATS_URL ?? "nats://localhost:4222";
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -13,12 +16,26 @@ if (!JWT_SECRET) {
 }
 
 const MAX_BUFFERED_BYTES = 64 * 1024; // 64KB backpressure threshold
+const NATS_MIN_RECONNECT_MS = 1_000;
+const NATS_MAX_RECONNECT_MS = 30_000;
+
 const rooms = new Map<string, Set<WebSocket>>();
 const alive = new WeakMap<WebSocket, boolean>();
 
-const wss = new WebSocketServer({ port: PORT });
+const server = http.createServer((req, res) => {
+  void obs
+    .handleNodeHttpObservability(req, res, () => ({ rooms: rooms.size }))
+    .then((handled) => {
+      if (!handled) {
+        res.writeHead(404, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "Not found" }));
+      }
+    });
+});
 
-wss.on("connection", (ws, req) => {
+const wss = new WebSocketServer({ server });
+
+wss.on("connection", async (ws, req) => {
   const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
   const meetingId = url.searchParams.get("meetingId");
   const token = url.searchParams.get("token");
@@ -28,10 +45,32 @@ wss.on("connection", (ws, req) => {
     return;
   }
 
+  let userId: string;
   try {
-    jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, JWT_SECRET) as { sub?: string };
+    if (!decoded.sub) {
+      ws.close(1008, "Invalid token subject");
+      return;
+    }
+    userId = decoded.sub;
   } catch {
     ws.close(1008, "Invalid or expired token");
+    return;
+  }
+
+  try {
+    const access = await resolveMeetingAccess(userId, meetingId, "viewer");
+    if (!access) {
+      ws.close(1008, "Forbidden or meeting not found");
+      return;
+    }
+  } catch (err) {
+    logger.error({ err, meetingId, userId }, "failed to verify meeting ownership");
+    ws.close(1011, "Internal authorization error");
+    return;
+  }
+
+  if (ws.readyState !== WebSocket.OPEN) {
     return;
   }
 
@@ -40,7 +79,7 @@ wss.on("connection", (ws, req) => {
 
   if (!rooms.has(meetingId)) rooms.set(meetingId, new Set());
   rooms.get(meetingId)!.add(ws);
-  logger.info({ meetingId, clients: rooms.get(meetingId)!.size }, "client connected");
+  logger.info({ meetingId, userId, clients: rooms.get(meetingId)!.size }, "client connected");
 
   ws.on("close", () => {
     const room = rooms.get(meetingId);
@@ -81,42 +120,73 @@ function broadcastSegment(segment: TranscriptSegment) {
   }
 }
 
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 async function startNatsSubscriber() {
-  try {
-    const nc = await connect({ servers: NATS_URL });
-    const sc = StringCodec();
-    logger.info({ NATS_URL }, "connected to NATS");
+  let backoffMs = NATS_MIN_RECONNECT_MS;
 
-    const sub = nc.subscribe("transcript.chunk");
-    const aiSub = nc.subscribe("ai.complete");
+  while (true) {
+    try {
+      const nc = await connect({ servers: NATS_URL, maxReconnectAttempts: -1 });
+      const sc = StringCodec();
+      backoffMs = NATS_MIN_RECONNECT_MS;
+      logger.info({ NATS_URL }, "connected to NATS");
 
-    void (async () => {
-      for await (const msg of aiSub) {
+      const sub = nc.subscribe("transcript.chunk");
+      const aiSub = nc.subscribe("ai.complete");
+      const botSub = nc.subscribe("bot.status");
+      const aiFailedSub = nc.subscribe("ai.failed");
+
+      const forwardRoomEvent = (
+        subscription: AsyncIterable<{ data: Uint8Array }>,
+        eventType: string
+      ) => {
+        void (async () => {
+          for await (const msg of subscription) {
+            try {
+              const data = JSON.parse(sc.decode(msg.data)) as { meetingId?: string };
+              if (!data.meetingId) continue;
+              const room = rooms.get(data.meetingId);
+              if (!room) continue;
+              const payload = JSON.stringify({ type: eventType, payload: data });
+              for (const ws of room) {
+                if (ws.readyState === WebSocket.OPEN) ws.send(payload);
+              }
+            } catch {
+              // ignore malformed events
+            }
+          }
+        })();
+      };
+
+      forwardRoomEvent(aiSub, "ai.complete");
+      forwardRoomEvent(botSub, "bot.status");
+      forwardRoomEvent(aiFailedSub, "ai.failed");
+
+      for await (const msg of sub) {
         try {
-          const data = JSON.parse(sc.decode(msg.data)) as { meetingId?: string };
-          if (!data.meetingId) continue;
-          const room = rooms.get(data.meetingId);
-          if (!room) continue;
-          const payload = JSON.stringify({ type: "ai.complete", payload: { meetingId: data.meetingId } });
-          for (const ws of room) {
-            if (ws.readyState === WebSocket.OPEN) ws.send(payload);
+          const parsed = TranscriptSegmentSchema.safeParse(JSON.parse(sc.decode(msg.data)));
+          if (parsed.success) {
+            broadcastSegment(parsed.data);
           }
         } catch {
-          // ignore malformed ai.complete events
+          // ignore malformed transcript.chunk events
         }
       }
-    })();
 
-    for await (const msg of sub) {
-      const parsed = TranscriptSegmentSchema.safeParse(JSON.parse(sc.decode(msg.data)));
-      if (parsed.success) {
-        broadcastSegment(parsed.data);
-      }
+      logger.warn("NATS subscription ended, reconnecting...");
+    } catch (err) {
+      logger.warn({ err, retryInMs: backoffMs }, "NATS not reachable — retrying");
     }
-  } catch (err) {
-    logger.warn({ err }, "NATS not reachable yet — WebSocket server running without NATS");
+
+    await sleep(backoffMs);
+    backoffMs = Math.min(backoffMs * 2, NATS_MAX_RECONNECT_MS);
   }
 }
 
-logger.info(`Streaming Gateway listening on ws://localhost:${PORT}`);
-void startNatsSubscriber();
+server.listen(PORT, () => {
+  logger.info(`Streaming Gateway listening on ws://localhost:${PORT} (metrics at /metrics)`);
+  void startNatsSubscriber();
+});
