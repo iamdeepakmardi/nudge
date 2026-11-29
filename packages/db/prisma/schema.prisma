@@ -14,6 +14,23 @@ enum Plan {
   team
 }
 
+enum WorkspaceRole {
+  owner
+  admin
+  member
+  viewer
+}
+
+enum BotStatus {
+  idle
+  joining
+  in_call
+  recording
+  leaving
+  completed
+  failed
+}
+
 enum MeetingStatus {
   scheduled
   recording
@@ -23,42 +40,121 @@ enum MeetingStatus {
 }
 
 model User {
-  id           String        @id @default(uuid())
-  email        String        @unique
-  name         String
-  passwordHash String
-  plan         Plan          @default(free)
-  createdAt    DateTime      @default(now())
-  workspaces   Workspace[]
-  actionItems  ActionItem[]
-  subscription Subscription?
+  id                  String               @id @default(uuid())
+  email               String               @unique
+  name                String
+  passwordHash        String
+  plan                Plan                 @default(free)
+  createdAt           DateTime             @default(now())
+  workspaces          Workspace[]
+  workspaceMembers    WorkspaceMember[]
+  actionItems         ActionItem[]
+  subscription        Subscription?
+  invoices            Invoice[]
+  calendarConnection  CalendarConnection?
+  refreshTokens       RefreshToken[]
+  passwordResetTokens PasswordResetToken[]
+}
+
+model RefreshToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model CalendarConnection {
+  id           String    @id @default(uuid())
+  userId       String    @unique
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  provider     String    @default("google")
+  accessToken  String
+  refreshToken String?
+  expiresAt    DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 }
 
 model Workspace {
-  id           String        @id @default(uuid())
+  id           String            @id @default(uuid())
   name         String
   ownerId      String
-  owner        User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  owner        User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  members      WorkspaceMember[]
   meetings     Meeting[]
   integrations Integration[]
-  createdAt    DateTime      @default(now())
+  createdAt    DateTime          @default(now())
+}
+
+model WorkspaceMember {
+  id          String        @id @default(uuid())
+  workspaceId String
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role        WorkspaceRole @default(member)
+  invitedBy   String?
+  createdAt   DateTime      @default(now())
+
+  @@unique([workspaceId, userId])
+  @@index([userId])
 }
 
 model Meeting {
-  id           String        @id @default(uuid())
-  workspaceId  String
-  workspace    Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  title        String
-  meetingUrl   String
-  status       MeetingStatus @default(scheduled)
-  aiSummary    String?
-  startedAt    DateTime?
-  endedAt      DateTime?
-  createdAt    DateTime      @default(now())
-  participants Participant[]
-  actionItems  ActionItem[]
+  id                 String              @id @default(uuid())
+  workspaceId        String
+  workspace          Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  title              String
+  meetingUrl         String
+  status             MeetingStatus       @default(scheduled)
+  aiSummary          String?
+  decisions          String[]            @default([])
+  sentimentScore     Float?
+  sentimentLabel     String?
+  recordingUrl       String?
+  recordingKey       String?
+  botId              String?
+  botStatus          BotStatus           @default(idle)
+  startedAt          DateTime?
+  endedAt            DateTime?
+  createdAt          DateTime            @default(now())
+  participants       Participant[]
+  actionItems        ActionItem[]
+  transcriptSegments TranscriptSegment[]
 
   @@index([workspaceId, status])
+}
+
+model TranscriptSegment {
+  id          String   @id @default(uuid())
+  meetingId   String
+  meeting     Meeting  @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  speaker     String
+  text        String
+  startTimeMs Int
+  endTimeMs   Int
+  confidence  Float    @default(0.95)
+  isFinal     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+
+  @@index([meetingId, startTimeMs])
 }
 
 model Participant {
@@ -84,23 +180,45 @@ model ActionItem {
 }
 
 model Integration {
-  id          String    @id @default(uuid())
-  workspaceId String
-  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
-  provider    String
-  enabled     Boolean   @default(false)
-  webhookUrl  String?
-  createdAt   DateTime  @default(now())
+  id             String    @id @default(uuid())
+  workspaceId    String
+  workspace      Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  provider       String
+  enabled        Boolean   @default(false)
+  webhookUrl     String?
+  config         Json?
+  lastTestedAt   DateTime?
+  lastTestStatus String?
+  createdAt      DateTime  @default(now())
 
   @@unique([workspaceId, provider])
 }
 
 model Subscription {
-  id               String   @id @default(uuid())
-  userId           String   @unique
-  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  stripeCustomerId String   @unique
-  plan             Plan     @default(free)
-  status           String
-  updatedAt        DateTime @updatedAt
+  id                String    @id @default(uuid())
+  userId            String    @unique
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  dodoCustomerId    String    @unique
+  plan              Plan      @default(free)
+  status            String
+  cancelAtPeriodEnd Boolean   @default(false)
+  currentPeriodEnd  DateTime?
+  updatedAt         DateTime  @updatedAt
+  invoices          Invoice[]
+}
+
+model Invoice {
+  id             String        @id @default(uuid())
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  subscriptionId String?
+  subscription   Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  amountCents    Int
+  currency       String        @default("USD")
+  status         String
+  description    String?
+  invoiceUrl     String?
+  createdAt      DateTime      @default(now())
+
+  @@index([userId, createdAt])
 }
