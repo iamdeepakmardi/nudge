@@ -73,6 +73,9 @@ services:
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-test}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-test}
       AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+      TRANSCRIPTION_SERVICE_URL: http://transcription-service:5001
+      AI_SERVICE_URL: http://ai-service:5002
+      BILLING_SERVICE_URL: http://billing-service:4002
     depends_on:
       localstack:
         condition: service_healthy
@@ -128,6 +131,9 @@ services:
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-test}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-test}
       AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+      TRANSCRIPTION_SERVICE_URL: http://transcription-service:5001
+      AI_SERVICE_URL: http://ai-service:5002
+      BILLING_SERVICE_URL: http://billing-service:4002
     depends_on:
       nats:
         condition: service_healthy
@@ -145,6 +151,7 @@ services:
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
       NATS_URL: nats://nats:4222
+      DATABASE_URL: ${DATABASE_URL:-}
     depends_on:
       nats:
         condition: service_healthy

@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "build": "pnpm -r build",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "pnpm --filter @nudge/types test && pnpm --filter api-gateway test && pnpm --filter integration-service test && pnpm --filter notification-service test"
   },
   "keywords": [],
   "author": "",
