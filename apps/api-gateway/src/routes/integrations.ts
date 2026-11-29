@@ -1,41 +1,46 @@
 import { Router, type Router as ExpressRouter } from "express";
 import { z } from "zod";
-import { prisma } from "@nudge/db";
+import { prisma, resolveWorkspaceAccess } from "@nudge/db";
+import { IntegrationConfigSchema, IntegrationProviderSchema } from "@nudge/types";
 import { authMiddleware } from "../middleware/auth.js";
 import { validateBody } from "../middleware/validate.js";
 
 const router: ExpressRouter = Router();
 router.use(authMiddleware);
 
-const PROVIDERS = ["slack", "notion"] as const;
+const PROVIDERS = ["slack", "notion", "hubspot"] as const;
 
 const UpdateIntegrationSchema = z.object({
   enabled: z.boolean(),
   webhookUrl: z.string().nullable().optional(),
+  config: IntegrationConfigSchema.nullable().optional(),
 });
 
 // GET /api/integrations
 router.get("/", async (req, res) => {
-  const workspace = await prisma.workspace.findFirst({
-    where: { ownerId: req.user!.sub },
-    include: { integrations: true },
-  });
-
-  if (!workspace) {
+  const access = await resolveWorkspaceAccess(req.user!.sub, undefined, "viewer");
+  if (!access) {
     res.status(404).json({ error: "Workspace not found" });
     return;
   }
 
-  const byProvider = new Map(workspace.integrations.map((i) => [i.provider, i]));
+  const rows = await prisma.integration.findMany({
+    where: { workspaceId: access.workspaceId },
+  });
+
+  const byProvider = new Map(rows.map((i) => [i.provider, i]));
   const integrations = PROVIDERS.map((provider) => {
     const existing = byProvider.get(provider);
     return (
       existing ?? {
         id: null,
-        workspaceId: workspace.id,
+        workspaceId: access.workspaceId,
         provider,
         enabled: false,
         webhookUrl: null,
+        config: null,
+        lastTestedAt: null,
+        lastTestStatus: null,
       }
     );
   });
@@ -45,43 +50,150 @@ router.get("/", async (req, res) => {
 
 // PUT /api/integrations/:provider
 router.put("/:provider", validateBody(UpdateIntegrationSchema), async (req, res) => {
-  const provider = String(req.params.provider);
-  if (!PROVIDERS.includes(provider as (typeof PROVIDERS)[number])) {
+  const parsedProvider = IntegrationProviderSchema.safeParse(String(req.params.provider));
+  if (!parsedProvider.success) {
     res.status(400).json({ error: "Unsupported integration provider" });
     return;
   }
+  const provider = parsedProvider.data;
 
-  const workspace = await prisma.workspace.findFirst({
-    where: { ownerId: req.user!.sub },
-  });
-
-  if (!workspace) {
-    res.status(404).json({ error: "Workspace not found" });
+  const access = await resolveWorkspaceAccess(req.user!.sub, undefined, "admin");
+  if (!access) {
+    res.status(403).json({ error: "Admin or owner permission required" });
     return;
   }
 
-  const { enabled, webhookUrl } = req.body as z.infer<typeof UpdateIntegrationSchema>;
+  const { enabled, webhookUrl, config } = req.body as z.infer<typeof UpdateIntegrationSchema>;
 
   const integration = await prisma.integration.upsert({
     where: {
       workspaceId_provider: {
-        workspaceId: workspace.id,
+        workspaceId: access.workspaceId,
         provider,
       },
     },
     update: {
       enabled,
       ...(webhookUrl !== undefined ? { webhookUrl } : {}),
+      ...(config !== undefined && config !== null ? { config: config as Record<string, string> } : {}),
     },
     create: {
-      workspaceId: workspace.id,
+      workspaceId: access.workspaceId,
       provider,
       enabled,
       webhookUrl: webhookUrl ?? null,
+      ...(config !== undefined && config !== null ? { config: config as Record<string, string> } : {}),
     },
   });
 
   res.json({ integration });
+});
+
+// POST /api/integrations/:provider/test
+router.post("/:provider/test", async (req, res) => {
+  const parsedProvider = IntegrationProviderSchema.safeParse(String(req.params.provider));
+  if (!parsedProvider.success) {
+    res.status(400).json({ error: "Unsupported integration provider" });
+    return;
+  }
+  const provider = parsedProvider.data;
+
+  const access = await resolveWorkspaceAccess(req.user!.sub, undefined, "admin");
+  if (!access) {
+    res.status(403).json({ error: "Admin or owner permission required" });
+    return;
+  }
+
+  const existing = await prisma.integration.findUnique({
+    where: {
+      workspaceId_provider: { workspaceId: access.workspaceId, provider },
+    },
+  });
+
+  if (!existing) {
+    res.status(404).json({ error: "Integration not configured yet" });
+    return;
+  }
+
+  let ok = false;
+  let message = "Test failed";
+  const cfg = (existing.config ?? {}) as Record<string, string>;
+
+  try {
+    if (provider === "slack") {
+      if (!existing.webhookUrl) {
+        message = "Missing Slack webhook URL";
+      } else {
+        const resp = await fetch(existing.webhookUrl, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: "Nudge test webhook: integration connected successfully." }),
+        });
+        ok = resp.ok;
+        message = ok ? "Slack webhook delivered" : `Slack returned ${resp.status}`;
+      }
+    } else if (provider === "notion") {
+      const apiKey = cfg.notionApiKey;
+      const dbId = cfg.notionDatabaseId ?? existing.webhookUrl;
+      if (!apiKey || !dbId) {
+        message = "Missing Notion API Key or Database ID";
+      } else {
+        const resp = await fetch(`https://api.notion.com/v1/databases/${encodeURIComponent(dbId)}`, {
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Notion-Version": "2022-06-28",
+          },
+        });
+        ok = resp.ok;
+        message = ok ? "Notion database reachable" : `Notion returned ${resp.status}`;
+      }
+    } else if (provider === "hubspot") {
+      const token = cfg.hubspotAccessToken;
+      if (!token) {
+        message = "Missing HubSpot access token";
+      } else {
+        const resp = await fetch("https://api.hubapi.com/crm/v3/objects/notes?limit=1", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        ok = resp.ok;
+        message = ok ? "HubSpot API reachable" : `HubSpot returned ${resp.status}`;
+      }
+    }
+  } catch (err) {
+    message = err instanceof Error ? err.message : "Network error during test";
+  }
+
+  const updated = await prisma.integration.update({
+    where: { id: existing.id },
+    data: {
+      lastTestedAt: new Date(),
+      lastTestStatus: ok ? "ok" : `error: ${message}`,
+    },
+  });
+
+  res.status(ok ? 200 : 400).json({ ok, message, integration: updated });
+});
+
+// DELETE /api/integrations/:provider
+router.delete("/:provider", async (req, res) => {
+  const parsedProvider = IntegrationProviderSchema.safeParse(String(req.params.provider));
+  if (!parsedProvider.success) {
+    res.status(400).json({ error: "Unsupported integration provider" });
+    return;
+  }
+  const provider = parsedProvider.data;
+
+  const access = await resolveWorkspaceAccess(req.user!.sub, undefined, "admin");
+  if (!access) {
+    res.status(403).json({ error: "Admin or owner permission required" });
+    return;
+  }
+
+  await prisma.integration.deleteMany({
+    where: { workspaceId: access.workspaceId, provider },
+  });
+
+  res.json({ deleted: true, provider });
 });
 
 export default router;

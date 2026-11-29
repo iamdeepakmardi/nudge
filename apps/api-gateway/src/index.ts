@@ -1,24 +1,21 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import cors from "cors";
 import rateLimit from "express-rate-limit";
-import pino from "pino";
-import client from "prom-client";
+import { ensureFullTextIndexes } from "@nudge/db";
+import { initObservability } from "@nudge/observability";
 import { env } from "./lib/env.js";
+import { closeNats, initNats } from "./events/nats.js";
+import { closeMeetingQueue, initMeetingQueue } from "./queues/meeting.queue.js";
 import authRoutes from "./routes/auth.js";
 import meetingRoutes from "./routes/meetings.js";
 import calendarRoutes from "./routes/calendar.js";
 import integrationRoutes from "./routes/integrations.js";
 import billingRoutes from "./routes/billing.js";
+import workspaceRoutes from "./routes/workspaces.js";
 
-const logger = pino({ name: "api-gateway" });
+const obs = initObservability({ serviceName: "api-gateway" });
+const logger = obs.logger;
 const app = express();
-
-client.collectDefaultMetrics();
-const httpDuration = new client.Histogram({
-  name: "http_request_duration_seconds",
-  help: "Duration of HTTP requests in seconds",
-  labelNames: ["method", "path", "status"],
-});
 
 app.use(
   cors({
@@ -37,34 +34,36 @@ app.use(
   })
 );
 
-app.use((req, res, next) => {
-  const end = httpDuration.startTimer({ method: req.method, path: req.path });
-  res.on("finish", () => end({ status: String(res.statusCode) }));
-  logger.info({ method: req.method, path: req.path }, "incoming request");
-  next();
-});
+app.use(obs.expressMetricsMiddleware());
 
 app.get("/health", (_req, res) => {
   res.json({ status: "ok", service: "api-gateway" });
 });
 
-app.get("/metrics", async (_req, res) => {
-  res.set("Content-Type", client.register.contentType);
-  res.end(await client.register.metrics());
-});
+app.get("/metrics", obs.expressMetricsHandler());
 
 app.use("/auth", authRoutes);
 app.use("/api/meetings", meetingRoutes);
 app.use("/api/calendar", calendarRoutes);
 app.use("/api/integrations", integrationRoutes);
 app.use("/api/billing", billingRoutes);
+app.use("/api/workspaces", workspaceRoutes);
 
 // Global error handler — prevents stack traces leaking in production
-app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
-  logger.error({ err }, "unhandled error");
-  res.status(500).json({ error: "Internal server error" });
+app.use(obs.expressErrorHandler() as (err: Error, req: Request, res: Response, next: NextFunction) => void);
+
+const server = app.listen(env.PORT, () => {
+  logger.info(`API Gateway listening on http://localhost:${env.PORT}`);
+  void initNats(logger);
+  void initMeetingQueue(logger);
+  void ensureFullTextIndexes().catch((err) => logger.warn({ err }, "GIN index init skipped"));
 });
 
-app.listen(env.PORT, () => {
-  logger.info(`API Gateway listening on http://localhost:${env.PORT}`);
-});
+async function shutdown() {
+  await closeNats();
+  await closeMeetingQueue();
+  server.close();
+}
+
+process.on("SIGTERM", () => void shutdown());
+process.on("SIGINT", () => void shutdown());
