@@ -88,6 +88,25 @@ async function startNatsSubscriber() {
     logger.info({ NATS_URL }, "connected to NATS");
 
     const sub = nc.subscribe("transcript.chunk");
+    const aiSub = nc.subscribe("ai.complete");
+
+    void (async () => {
+      for await (const msg of aiSub) {
+        try {
+          const data = JSON.parse(sc.decode(msg.data)) as { meetingId?: string };
+          if (!data.meetingId) continue;
+          const room = rooms.get(data.meetingId);
+          if (!room) continue;
+          const payload = JSON.stringify({ type: "ai.complete", payload: { meetingId: data.meetingId } });
+          for (const ws of room) {
+            if (ws.readyState === WebSocket.OPEN) ws.send(payload);
+          }
+        } catch {
+          // ignore malformed ai.complete events
+        }
+      }
+    })();
+
     for await (const msg of sub) {
       const parsed = TranscriptSegmentSchema.safeParse(JSON.parse(sc.decode(msg.data)));
       if (parsed.success) {
