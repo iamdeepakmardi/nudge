@@ -1,0 +1,16 @@
+node_modules
+**/node_modules
+.git
+.gitignore
+.next
+**/.next
+**/dist
+**/.venv
+**/__pycache__
+*.pyc
+*.log
+.env
+.env.*
+.DS_Store
+docs
+Nudge-Meeting-Intelligence.md
