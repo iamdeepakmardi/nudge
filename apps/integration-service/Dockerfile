@@ -15,15 +15,19 @@ COPY apps/notification-service/package.json ./apps/notification-service/
 RUN pnpm install --frozen-lockfile
 
 FROM deps AS builder
+COPY packages/db ./packages/db
 COPY apps/integration-service ./apps/integration-service
-RUN PATH="/app/packages/types/node_modules/.bin:$PATH" pnpm --filter integration-service build
+RUN pnpm --filter @nudge/db exec prisma generate \
+  && PATH="/app/packages/types/node_modules/.bin:$PATH" pnpm --filter integration-service build
 
 FROM node:22-alpine AS runner
+RUN apk add --no-cache openssl
 WORKDIR /app
 ENV NODE_ENV=production
 
 COPY --from=builder /app/package.json /app/pnpm-workspace.yaml ./
 COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/packages/db ./packages/db
 COPY --from=builder /app/apps/integration-service/package.json ./apps/integration-service/
 COPY --from=builder /app/apps/integration-service/dist ./apps/integration-service/dist
 COPY --from=builder /app/apps/integration-service/node_modules ./apps/integration-service/node_modules

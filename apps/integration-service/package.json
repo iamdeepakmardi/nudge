@@ -13,6 +13,8 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
+    "@nudge/db": "workspace:*",
+    "@nudge/observability": "workspace:*",
     "nats": "^2.29.3",
     "pino": "^10.4.0"
   }
