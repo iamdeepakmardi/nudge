@@ -1,0 +1,52 @@
+import asyncio
+import logging
+from typing import Any, Dict, List, Optional
+from app.analyzer import compute_participants, run_llm_analysis
+from app.events import publish_ai_complete, publish_ai_failed
+from app.repository import fetch_meeting_context, mark_meeting_failed, persist_to_postgres
+
+logger = logging.getLogger("ai-service")
+
+
+async def handle_meeting_failure(meeting_id: str, error: str, nc: Optional[Any] = None) -> None:
+    try:
+        await asyncio.to_thread(mark_meeting_failed, meeting_id)
+    except Exception as exc:
+        logger.warning("Failed marking meeting %s as failed in Postgres: %s", meeting_id, exc)
+    await publish_ai_failed(meeting_id, error, nc=nc)
+
+
+async def process_meeting(
+    meeting_id: str,
+    transcript: str,
+    segments: Optional[List[Dict[str, Any]]] = None,
+    nc: Optional[Any] = None,
+) -> Dict[str, Any]:
+    analysis = await asyncio.to_thread(run_llm_analysis, transcript)
+    participants = compute_participants(segments or [])
+
+    try:
+        await asyncio.to_thread(persist_to_postgres, meeting_id, analysis, participants)
+    except Exception as exc:
+        logger.warning("Failed persisting AI results to Postgres: %s", exc)
+
+    context: Dict[str, Any] = {}
+    try:
+        context = await asyncio.to_thread(fetch_meeting_context, meeting_id)
+    except Exception as exc:
+        logger.warning("Failed fetching meeting context from Postgres: %s", exc)
+
+    summary_text = "\n".join(f"• {s}" for s in analysis.summary)
+    payload: Dict[str, Any] = {
+        "meetingId": meeting_id,
+        "summary": summary_text,
+        "decisions": analysis.decisions,
+        "sentimentScore": analysis.sentiment_score,
+        "sentimentLabel": analysis.sentiment_label,
+        "actionItems": [item.model_dump() for item in analysis.action_items],
+        "participants": participants,
+        **context,
+    }
+
+    await publish_ai_complete(payload, nc=nc)
+    return {"analysis": analysis.model_dump(), "participants": participants, "summaryText": summary_text}

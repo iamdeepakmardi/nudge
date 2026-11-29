@@ -1,0 +1,123 @@
+import uuid
+from typing import Any, Dict, List
+import psycopg2
+from app.config import settings
+from app.schemas import MeetingAnalysis
+
+
+def fetch_meeting_context(meeting_id: str) -> Dict[str, Any]:
+    if not settings.DATABASE_URL:
+        return {}
+
+    conn = psycopg2.connect(settings.DATABASE_URL)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT m."title", m."workspaceId", u."email"
+                FROM "Meeting" m
+                JOIN "Workspace" w ON w."id" = m."workspaceId"
+                JOIN "User" u ON u."id" = w."ownerId"
+                WHERE m."id" = %s
+                """,
+                (meeting_id,),
+            )
+            row = cur.fetchone()
+            if not row:
+                return {}
+
+            title, workspace_id, recipient_email = row
+            cur.execute(
+                """
+                SELECT "provider", "enabled", "webhookUrl"
+                FROM "Integration"
+                WHERE "workspaceId" = %s
+                """,
+                (workspace_id,),
+            )
+            integrations = cur.fetchall()
+            slack_webhook_url = None
+            for provider, enabled, webhook_url in integrations:
+                if provider == "slack" and enabled and webhook_url:
+                    slack_webhook_url = webhook_url
+
+            context: Dict[str, Any] = {
+                "title": title,
+                "workspaceId": workspace_id,
+                "recipientEmail": recipient_email,
+            }
+            if slack_webhook_url:
+                context["slackWebhookUrl"] = slack_webhook_url
+            return context
+    finally:
+        conn.close()
+
+
+def persist_to_postgres(
+    meeting_id: str,
+    analysis: MeetingAnalysis,
+    participants: List[Dict[str, Any]],
+) -> None:
+    if not settings.DATABASE_URL:
+        return
+    summary_text = "\n".join(f"• {s}" for s in analysis.summary)
+
+    conn = psycopg2.connect(settings.DATABASE_URL)
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE "Meeting"
+                    SET "aiSummary" = %s,
+                        "decisions" = %s,
+                        "sentimentScore" = %s,
+                        "sentimentLabel" = %s,
+                        "status" = 'completed',
+                        "endedAt" = COALESCE("endedAt", NOW())
+                    WHERE "id" = %s
+                    """,
+                    (
+                        summary_text,
+                        analysis.decisions,
+                        float(analysis.sentiment_score),
+                        analysis.sentiment_label,
+                        meeting_id,
+                    ),
+                )
+                cur.execute('DELETE FROM "Participant" WHERE "meetingId" = %s', (meeting_id,))
+                for p in participants:
+                    cur.execute(
+                        'INSERT INTO "Participant" ("id", "meetingId", "name", "talkPct") VALUES (%s, %s, %s, %s)',
+                        (str(uuid.uuid4()), meeting_id, p["name"], int(p["talkPct"])),
+                    )
+                cur.execute('DELETE FROM "ActionItem" WHERE "meetingId" = %s', (meeting_id,))
+                for item in analysis.action_items:
+                    cur.execute(
+                        """
+                        INSERT INTO "ActionItem" ("id", "meetingId", "ownerName", "task", "deadline", "done", "createdAt")
+                        VALUES (%s, %s, %s, %s, %s, false, NOW())
+                        """,
+                        (str(uuid.uuid4()), meeting_id, item.owner, item.task, item.deadline),
+                    )
+    finally:
+        conn.close()
+
+
+def mark_meeting_failed(meeting_id: str) -> None:
+    if not settings.DATABASE_URL:
+        return
+    conn = psycopg2.connect(settings.DATABASE_URL)
+    try:
+        with conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE "Meeting"
+                    SET "status" = 'failed'
+                    WHERE "id" = %s
+                    """,
+                    (meeting_id,),
+                )
+    finally:
+        conn.close()

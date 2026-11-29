@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import AsyncMock, patch
 import main as ai_main
 
 
@@ -20,6 +21,28 @@ class AIServiceTests(unittest.TestCase):
         self.assertGreaterEqual(len(result.summary), 1)
         self.assertGreaterEqual(len(result.action_items), 1)
         self.assertEqual(result.action_items[0].owner, "Bob")
+
+
+class AIServicePipelineTests(unittest.IsolatedAsyncioTestCase):
+    async def test_process_meeting_publishes_context_fields(self):
+        published = {}
+
+        async def fake_publish(payload, nc=None):
+            published.update(payload)
+
+        with patch("app.pipeline.persist_to_postgres"), \
+             patch("app.pipeline.fetch_meeting_context", return_value={
+                 "title": "Weekly Sync",
+                 "workspaceId": "ws-1",
+                 "recipientEmail": "owner@nudge.ai",
+                 "slackWebhookUrl": "https://hooks.slack.com/services/T/B/X",
+             }), \
+             patch("app.pipeline.publish_ai_complete", new=AsyncMock(side_effect=fake_publish)):
+            await ai_main.process_meeting("m-1", "Alice: Hello", [])
+
+        self.assertEqual(published["recipientEmail"], "owner@nudge.ai")
+        self.assertEqual(published["title"], "Weekly Sync")
+        self.assertEqual(published["slackWebhookUrl"], "https://hooks.slack.com/services/T/B/X")
 
 
 if __name__ == "__main__":
