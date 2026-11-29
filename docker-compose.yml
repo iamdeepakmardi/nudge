@@ -40,14 +40,26 @@ services:
       timeout: 5s
       retries: 10
 
-  # ── Optional One-Off Schema Push (run with: docker compose --profile migrate up db-push)
+  mongo:
+    image: mongo:7
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD-SHELL", "mongosh --eval \"db.adminCommand('ping')\" --quiet >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # ── Optional One-Off Schema Migration (run with: docker compose --profile migrate up db-push)
   db-push:
     profiles: ["migrate"]
     build:
       context: .
       dockerfile: apps/api-gateway/Dockerfile
       target: builder
-    command: ["pnpm", "--filter", "@nudge/db", "exec", "prisma", "db", "push", "--skip-generate"]
+    command: ["pnpm", "--filter", "@nudge/db", "exec", "prisma", "migrate", "deploy"]
     environment:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
       DIRECT_URL: ${DIRECT_URL:?Set DIRECT_URL (Supabase) in .env}
@@ -73,11 +85,21 @@ services:
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-test}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-test}
       AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+      NATS_URL: nats://nats:4222
+      REDIS_URL: redis://redis:6379
       TRANSCRIPTION_SERVICE_URL: http://transcription-service:5001
       AI_SERVICE_URL: http://ai-service:5002
       BILLING_SERVICE_URL: http://billing-service:4002
+      BOT_SERVICE_URL: http://bot-service:4003
+      DODO_CHECKOUT_URL: ${DODO_CHECKOUT_URL:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
     depends_on:
       localstack:
+        condition: service_healthy
+      nats:
+        condition: service_healthy
+      redis:
         condition: service_healthy
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:4000/health >/dev/null 2>&1 || exit 1"]
@@ -95,6 +117,8 @@ services:
       PORT: 4001
       NATS_URL: nats://nats:4222
       JWT_SECRET: ${JWT_SECRET:-nudge-dev-secret-change-in-prod}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
     depends_on:
       nats:
         condition: service_healthy
@@ -109,6 +133,9 @@ services:
       PORT: 4002
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
       DODO_WEBHOOK_SECRET: ${DODO_WEBHOOK_SECRET:-}
+      DODO_CHECKOUT_URL: ${DODO_CHECKOUT_URL:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:4002/health >/dev/null 2>&1 || exit 1"]
       interval: 10s
@@ -125,7 +152,7 @@ services:
       PORT: 5001
       DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-dev-placeholder}
       NATS_URL: nats://nats:4222
-      MONGO_URL: ${MONGO_URL:-mongodb://host.docker.internal:27017}
+      MONGO_URL: ${MONGO_URL:-mongodb://mongo:27017}
       MONGO_DB: ${MONGO_DB:-nudge}
       AWS_ENDPOINT_URL: ${AWS_ENDPOINT_URL:-http://localstack:4566}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-test}
@@ -134,10 +161,15 @@ services:
       TRANSCRIPTION_SERVICE_URL: http://transcription-service:5001
       AI_SERVICE_URL: http://ai-service:5002
       BILLING_SERVICE_URL: http://billing-service:4002
+      BOT_SERVICE_URL: http://bot-service:4003
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
     depends_on:
       nats:
         condition: service_healthy
       localstack:
+        condition: service_healthy
+      mongo:
         condition: service_healthy
 
   ai-service:
@@ -152,6 +184,8 @@ services:
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
       NATS_URL: nats://nats:4222
       DATABASE_URL: ${DATABASE_URL:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
     depends_on:
       nats:
         condition: service_healthy
@@ -160,8 +194,17 @@ services:
     build:
       context: .
       dockerfile: apps/integration-service/Dockerfile
+    ports:
+      - "4004:4004"
     environment:
+      PORT: 4004
       NATS_URL: nats://nats:4222
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      NOTION_API_KEY: ${NOTION_API_KEY:-}
+      NOTION_DATABASE_ID: ${NOTION_DATABASE_ID:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
     depends_on:
       nats:
         condition: service_healthy
@@ -170,13 +213,41 @@ services:
     build:
       context: .
       dockerfile: apps/notification-service/Dockerfile
+    ports:
+      - "4005:4005"
     environment:
+      PORT: 4005
       NATS_URL: nats://nats:4222
       REDIS_URL: redis://redis:6379
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      EMAIL_FROM: ${EMAIL_FROM:-Nudge <noreply@nudge.ai>}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
     depends_on:
       nats:
         condition: service_healthy
       redis:
+        condition: service_healthy
+
+  bot-service:
+    build:
+      context: .
+      dockerfile: apps/bot-service/Dockerfile
+    ports:
+      - "4003:4003"
+    environment:
+      PORT: 4003
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
+      NATS_URL: nats://nats:4222
+      RECALL_API_KEY: ${RECALL_API_KEY:-}
+      RECALL_REGION: ${RECALL_REGION:-us-west-2}
+      TRANSCRIPTION_SERVICE_URL: http://transcription-service:5001
+      AI_SERVICE_URL: http://ai-service:5002
+      SENTRY_DSN: ${SENTRY_DSN:-}
+      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
+    depends_on:
+      nats:
         condition: service_healthy
 
   web:
@@ -203,7 +274,13 @@ services:
       - ./infra/prometheus/prometheus.docker.yml:/etc/prometheus/prometheus.yml:ro
     depends_on:
       - api-gateway
+      - streaming-gateway
       - billing-service
+      - bot-service
+      - integration-service
+      - notification-service
+      - transcription-service
+      - ai-service
 
   grafana:
     image: grafana/grafana:latest
@@ -221,4 +298,5 @@ services:
 volumes:
   redis_data:
   localstack_data:
+  mongo_data:
   grafana_data:

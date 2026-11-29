@@ -6,6 +6,30 @@ scrape_configs:
     static_configs:
       - targets: ["host.docker.internal:4000"]
 
+  - job_name: "streaming-gateway"
+    static_configs:
+      - targets: ["host.docker.internal:4001"]
+
   - job_name: "billing-service"
     static_configs:
       - targets: ["host.docker.internal:4002"]
+
+  - job_name: "bot-service"
+    static_configs:
+      - targets: ["host.docker.internal:4003"]
+
+  - job_name: "integration-service"
+    static_configs:
+      - targets: ["host.docker.internal:4004"]
+
+  - job_name: "notification-service"
+    static_configs:
+      - targets: ["host.docker.internal:4005"]
+
+  - job_name: "transcription-service"
+    static_configs:
+      - targets: ["host.docker.internal:5001"]
+
+  - job_name: "ai-service"
+    static_configs:
+      - targets: ["host.docker.internal:5002"]
