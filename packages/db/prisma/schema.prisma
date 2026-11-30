@@ -40,20 +40,35 @@ enum MeetingStatus {
 }
 
 model User {
-  id                  String               @id @default(uuid())
-  email               String               @unique
-  name                String
-  passwordHash        String
-  plan                Plan                 @default(free)
-  createdAt           DateTime             @default(now())
-  workspaces          Workspace[]
-  workspaceMembers    WorkspaceMember[]
-  actionItems         ActionItem[]
-  subscription        Subscription?
-  invoices            Invoice[]
-  calendarConnection  CalendarConnection?
-  refreshTokens       RefreshToken[]
-  passwordResetTokens PasswordResetToken[]
+  id                      String                   @id @default(uuid())
+  email                   String                   @unique
+  name                    String
+  passwordHash            String
+  plan                    Plan                     @default(free)
+  emailVerified           Boolean                  @default(false)
+  emailVerifiedAt         DateTime?
+  createdAt               DateTime                 @default(now())
+  workspaces              Workspace[]
+  workspaceMembers        WorkspaceMember[]
+  actionItems             ActionItem[]
+  subscription            Subscription?
+  invoices                Invoice[]
+  calendarConnection      CalendarConnection?
+  refreshTokens           RefreshToken[]
+  passwordResetTokens     PasswordResetToken[]
+  emailVerificationTokens EmailVerificationToken[]
+}
+
+model EmailVerificationToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }
 
 model RefreshToken {
@@ -98,9 +113,26 @@ model Workspace {
   ownerId      String
   owner        User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   members      WorkspaceMember[]
+  invites      WorkspaceInvite[]
   meetings     Meeting[]
   integrations Integration[]
   createdAt    DateTime          @default(now())
+}
+
+model WorkspaceInvite {
+  id          String        @id @default(uuid())
+  workspaceId String
+  workspace   Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  email       String
+  role        WorkspaceRole @default(member)
+  tokenHash   String        @unique
+  invitedBy   String
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime      @default(now())
+
+  @@unique([workspaceId, email])
+  @@index([email])
 }
 
 model WorkspaceMember {

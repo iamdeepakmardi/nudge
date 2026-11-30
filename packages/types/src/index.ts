@@ -31,6 +31,7 @@ export const UserSchema = z.object({
   email: z.email(),
   name: z.string().min(1),
   plan: PlanSchema,
+  emailVerified: z.boolean().optional(),
   createdAt: z.iso.datetime(),
 });
 
