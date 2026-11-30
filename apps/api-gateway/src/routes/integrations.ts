@@ -14,11 +14,25 @@ const UpdateIntegrationSchema = z.object({
   enabled: z.boolean(),
   webhookUrl: z.string().nullable().optional(),
   config: IntegrationConfigSchema.nullable().optional(),
+  workspaceId: z.uuid().optional(),
 });
+
+function extractWorkspaceId(req: { query: Record<string, unknown>; body?: unknown }): string | undefined {
+  if (typeof req.query.workspaceId === "string" && req.query.workspaceId) {
+    return req.query.workspaceId;
+  }
+  if (req.body && typeof req.body === "object" && "workspaceId" in req.body) {
+    const bodyWorkspaceId = (req.body as { workspaceId?: unknown }).workspaceId;
+    if (typeof bodyWorkspaceId === "string" && bodyWorkspaceId) {
+      return bodyWorkspaceId;
+    }
+  }
+  return undefined;
+}
 
 // GET /api/integrations
 router.get("/", async (req, res) => {
-  const access = await resolveWorkspaceAccess(req.user!.sub, undefined, "viewer");
+  const access = await resolveWorkspaceAccess(req.user!.sub, extractWorkspaceId(req), "viewer");
   if (!access) {
     res.status(404).json({ error: "Workspace not found" });
     return;
@@ -57,13 +71,17 @@ router.put("/:provider", validateBody(UpdateIntegrationSchema), async (req, res)
   }
   const provider = parsedProvider.data;
 
-  const access = await resolveWorkspaceAccess(req.user!.sub, undefined, "admin");
+  const { enabled, webhookUrl, config, workspaceId } = req.body as z.infer<typeof UpdateIntegrationSchema>;
+
+  const access = await resolveWorkspaceAccess(
+    req.user!.sub,
+    workspaceId ?? extractWorkspaceId(req),
+    "admin"
+  );
   if (!access) {
     res.status(403).json({ error: "Admin or owner permission required" });
     return;
   }
-
-  const { enabled, webhookUrl, config } = req.body as z.infer<typeof UpdateIntegrationSchema>;
 
   const integration = await prisma.integration.upsert({
     where: {
@@ -98,7 +116,7 @@ router.post("/:provider/test", async (req, res) => {
   }
   const provider = parsedProvider.data;
 
-  const access = await resolveWorkspaceAccess(req.user!.sub, undefined, "admin");
+  const access = await resolveWorkspaceAccess(req.user!.sub, extractWorkspaceId(req), "admin");
   if (!access) {
     res.status(403).json({ error: "Admin or owner permission required" });
     return;
@@ -183,7 +201,7 @@ router.delete("/:provider", async (req, res) => {
   }
   const provider = parsedProvider.data;
 
-  const access = await resolveWorkspaceAccess(req.user!.sub, undefined, "admin");
+  const access = await resolveWorkspaceAccess(req.user!.sub, extractWorkspaceId(req), "admin");
   if (!access) {
     res.status(403).json({ error: "Admin or owner permission required" });
     return;

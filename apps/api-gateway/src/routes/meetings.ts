@@ -6,7 +6,10 @@ import { publishNatsEvent } from "../events/nats.js";
 import { env } from "../lib/env.js";
 import { authMiddleware } from "../middleware/auth.js";
 import { validateBody } from "../middleware/validate.js";
+import { enqueueMeetingAnalysis } from "../queues/meeting.queue.js";
+import { markMeetingFailed, runAiAnalysisAndPersist } from "../services/ai-analysis.service.js";
 import { BotServiceError, botServiceClient } from "../services/bot.service.js";
+import { checkUserQuota } from "../services/billing.service.js";
 import { startMeetingTranscription } from "../services/meeting-pipeline.service.js";
 import { storageAdapter } from "../services/storage.service.js";
 import { fetchTranscripts, TranscriptionServiceError } from "../services/transcription.service.js";
@@ -73,10 +76,14 @@ function formatMs(ms: number, vtt = false): string {
 // All meeting routes require a valid JWT
 router.use(authMiddleware);
 
-// GET /api/meetings?q=...&status=...&page=1&limit=12
+// GET /api/meetings?q=...&status=...&workspaceId=...&page=1&limit=12
 router.get("/", async (req, res) => {
   const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
   const status = typeof req.query.status === "string" ? req.query.status : "all";
+  const workspaceId =
+    typeof req.query.workspaceId === "string" && req.query.workspaceId.trim()
+      ? req.query.workspaceId.trim()
+      : undefined;
   const page = Math.max(1, Number.parseInt(String(req.query.page ?? "1"), 10) || 1);
   const limit = Math.min(50, Math.max(1, Number.parseInt(String(req.query.limit ?? "12"), 10) || 12));
   const skip = (page - 1) * limit;
@@ -88,6 +95,7 @@ router.get("/", async (req, res) => {
         { members: { some: { userId: req.user!.sub } } },
       ],
     },
+    ...(workspaceId ? { workspaceId } : {}),
     ...(status !== "all"
       ? { status: status as "scheduled" | "recording" | "processing" | "completed" | "failed" }
       : {}),
@@ -106,15 +114,34 @@ router.get("/", async (req, res) => {
       : {}),
   };
 
-  const [meetings, total] = await Promise.all([
+  const [rawMeetings, total] = await Promise.all([
     prisma.meeting.findMany({
       where,
+      include: {
+        workspace: {
+          select: {
+            ownerId: true,
+            members: {
+              where: { userId: req.user!.sub },
+              select: { role: true },
+            },
+          },
+        },
+      },
       orderBy: { createdAt: "desc" },
       skip,
       take: limit,
     }),
     prisma.meeting.count({ where }),
   ]);
+
+  const meetings = rawMeetings.map(({ workspace, ...m }) => ({
+    ...m,
+    userRole:
+      workspace.ownerId === req.user!.sub
+        ? "owner"
+        : (workspace.members[0]?.role ?? "viewer"),
+  }));
 
   res.json({
     meetings,
@@ -127,13 +154,21 @@ router.get("/", async (req, res) => {
   });
 });
 
-// GET /api/meetings/search?q=... (PostgreSQL GIN full-text search across Meeting + TranscriptSegment)
+// GET /api/meetings/search?q=...&status=...&workspaceId=... (PostgreSQL GIN full-text search across Meeting + TranscriptSegment)
 router.get("/search", async (req, res) => {
   const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
   if (!q) {
     res.json({ meetings: [] });
     return;
   }
+
+  const rawStatus = typeof req.query.status === "string" ? req.query.status.trim() : "all";
+  const allowedStatuses = ["scheduled", "recording", "processing", "completed", "failed"];
+  const statusFilter = allowedStatuses.includes(rawStatus) ? rawStatus : null;
+  const workspaceId =
+    typeof req.query.workspaceId === "string" && req.query.workspaceId.trim()
+      ? req.query.workspaceId.trim()
+      : null;
 
   const meetings = await prisma.$queryRaw`
     SELECT DISTINCT ON (m.id)
@@ -149,6 +184,8 @@ router.get("/search", async (req, res) => {
     LEFT JOIN "WorkspaceMember" wm ON wm."workspaceId" = w.id AND wm."userId" = ${req.user!.sub}
     LEFT JOIN "TranscriptSegment" ts ON ts."meetingId" = m.id
     WHERE (w."ownerId" = ${req.user!.sub} OR wm."userId" IS NOT NULL)
+      AND (${statusFilter === null} OR m.status::text = ${statusFilter ?? ""})
+      AND (${workspaceId === null} OR m."workspaceId" = ${workspaceId ?? ""})
       AND (
         to_tsvector('english', coalesce(m.title, '') || ' ' || coalesce(m."aiSummary", ''))
           @@ plainto_tsquery('english', ${q})
@@ -174,18 +211,24 @@ router.get("/:id", async (req, res) => {
     where: { id: access.meetingId },
     include: {
       participants: true,
-      actionItems: { orderBy: { createdAt: "asc" } },
+      actionItems: {
+        include: { assignee: { select: { id: true, name: true, email: true } } },
+        orderBy: { createdAt: "asc" },
+      },
     },
   });
 
   res.json({ meeting, role: access.role });
 });
 
-// PATCH /api/meetings/:id
+// PATCH /api/meetings/:id (admin or owner only)
 router.patch("/:id", validateBody(UpdateMeetingSchema), async (req, res) => {
-  const access = await resolveMeetingAccess(req.user!.sub, String(req.params.id), "member");
+  const access = await resolveMeetingAccess(req.user!.sub, String(req.params.id), "admin");
   if (!access) {
-    res.status(404).json({ error: "Meeting not found or insufficient permissions" });
+    const canView = await resolveMeetingAccess(req.user!.sub, String(req.params.id), "viewer");
+    res.status(canView ? 403 : 404).json({
+      error: canView ? "Admin or owner permission required" : "Meeting not found",
+    });
     return;
   }
 
@@ -199,18 +242,24 @@ router.patch("/:id", validateBody(UpdateMeetingSchema), async (req, res) => {
     },
     include: {
       participants: true,
-      actionItems: { orderBy: { createdAt: "asc" } },
+      actionItems: {
+        include: { assignee: { select: { id: true, name: true, email: true } } },
+        orderBy: { createdAt: "asc" },
+      },
     },
   });
 
   res.json({ meeting });
 });
 
-// DELETE /api/meetings/:id
+// DELETE /api/meetings/:id (admin or owner only)
 router.delete("/:id", async (req, res) => {
-  const access = await resolveMeetingAccess(req.user!.sub, String(req.params.id), "member");
+  const access = await resolveMeetingAccess(req.user!.sub, String(req.params.id), "admin");
   if (!access) {
-    res.status(404).json({ error: "Meeting not found or insufficient permissions" });
+    const canView = await resolveMeetingAccess(req.user!.sub, String(req.params.id), "viewer");
+    res.status(canView ? 403 : 404).json({
+      error: canView ? "Admin or owner permission required" : "Meeting not found",
+    });
     return;
   }
 
@@ -245,13 +294,13 @@ router.post("/:id/bot/join", validateBody(BotJoinBodySchema), async (req, res) =
     return;
   }
 
+  const quota = await checkUserQuota(req.user!.sub);
+  if (!quota.allowed) {
+    res.status(402).json({ error: quota.reason, code: "QUOTA_EXCEEDED", usage: quota.usage });
+    return;
+  }
+
   const { botName } = req.body as z.infer<typeof BotJoinBodySchema>;
-  await publishNatsEvent("meeting.started", {
-    meetingId: meeting.id,
-    meetingUrl: meeting.meetingUrl,
-    workspaceId: meeting.workspaceId,
-    recordingMode: "bot",
-  });
 
   try {
     const result = await botServiceClient.joinMeeting({
@@ -560,6 +609,12 @@ router.post("/:id/transcribe", async (req, res) => {
     return;
   }
 
+  const quota = await checkUserQuota(req.user!.sub);
+  if (!quota.allowed) {
+    res.status(402).json({ error: quota.reason, code: "QUOTA_EXCEEDED", usage: quota.usage });
+    return;
+  }
+
   try {
     const result = await startMeetingTranscription(meeting, req);
     res.status(202).json(result);
@@ -572,6 +627,78 @@ router.post("/:id/transcribe", async (req, res) => {
   }
 });
 
+// POST /api/meetings/:id/analyze (re-run AI analysis on existing transcript)
+router.post("/:id/analyze", async (req, res) => {
+  const access = await resolveMeetingAccess(req.user!.sub, String(req.params.id), "member");
+  if (!access) {
+    res.status(404).json({ error: "Meeting not found or insufficient permissions" });
+    return;
+  }
+
+  const pgSegments = await prisma.transcriptSegment.findMany({
+    where: { meetingId: access.meetingId },
+    orderBy: { startTimeMs: "asc" },
+  });
+
+  const segments =
+    pgSegments.length > 0
+      ? pgSegments.map((s) => ({
+          id: s.id,
+          meetingId: s.meetingId,
+          speaker: s.speaker,
+          text: s.text,
+          startTimeMs: s.startTimeMs,
+          endTimeMs: s.endTimeMs,
+          confidence: s.confidence,
+          isFinal: s.isFinal,
+        }))
+      : (await fetchTranscripts(access.meetingId)).segments;
+
+  if (segments.length === 0) {
+    res.status(400).json({ error: "No transcript segments available to analyze" });
+    return;
+  }
+
+  const meeting = await prisma.meeting.update({
+    where: { id: access.meetingId },
+    data: { status: "processing" },
+    include: {
+      participants: true,
+      actionItems: {
+        include: { assignee: { select: { id: true, name: true, email: true } } },
+        orderBy: { createdAt: "asc" },
+      },
+    },
+  });
+
+  let mode: "bullmq" | "async-fallback" = "bullmq";
+  const enqueued = await enqueueMeetingAnalysis({ meetingId: access.meetingId, segments });
+  if (!enqueued) {
+    mode = "async-fallback";
+    void runAiAnalysisAndPersist({ meetingId: access.meetingId, segments }).catch(async () => {
+      await markMeetingFailed(access.meetingId).catch(() => {});
+    });
+  }
+
+  res.status(202).json({ meeting, mode });
+});
+
+async function resolveWorkspaceAssignee(workspaceId: string, assigneeId: string) {
+  const workspace = await prisma.workspace.findFirst({
+    where: {
+      id: workspaceId,
+      OR: [{ ownerId: assigneeId }, { members: { some: { userId: assigneeId } } }],
+    },
+    select: { id: true },
+  });
+  if (!workspace) return null;
+
+  return prisma.user.findUnique({
+    where: { id: assigneeId },
+    select: { id: true, name: true, email: true },
+  });
+}
+
 // POST /api/meetings/:id/action-items
 router.post("/:id/action-items", validateBody(CreateActionItemSchema), async (req, res) => {
   const access = await resolveMeetingAccess(req.user!.sub, String(req.params.id), "member");
@@ -581,15 +708,49 @@ router.post("/:id/action-items", validateBody(CreateActionItemSchema), async (re
   }
 
   const { task, ownerName, deadline, assigneeId } = req.body as z.infer<typeof CreateActionItemSchema>;
+  let assignee: { id: string; name: string; email: string } | null = null;
+  if (assigneeId) {
+    assignee = await resolveWorkspaceAssignee(access.workspaceId, assigneeId);
+    if (!assignee) {
+      res.status(400).json({ error: "Assignee must be a member of this workspace" });
+      return;
+    }
+  }
+
+  const resolvedOwnerName =
+    assignee && (!ownerName || ownerName === "Unassigned") ? assignee.name : ownerName;
+
   const actionItem = await prisma.actionItem.create({
     data: {
       meetingId: access.meetingId,
       task,
-      ownerName,
+      ownerName: resolvedOwnerName,
       deadline: deadline ?? null,
-      assigneeId: assigneeId ?? null,
+      assigneeId: assignee?.id ?? null,
     },
+    include: { assignee: { select: { id: true, name: true, email: true } } },
   });
+
+  if (assignee) {
+    const meeting = await prisma.meeting.findUnique({
+      where: { id: access.meetingId },
+      select: { title: true },
+    });
+    const assigner = await prisma.user.findUnique({
+      where: { id: req.user!.sub },
+      select: { name: true },
+    });
+    await publishNatsEvent("action_item.assigned", {
+      actionItemId: actionItem.id,
+      meetingId: access.meetingId,
+      meetingTitle: meeting?.title ?? "Meeting",
+      task: actionItem.task,
+      deadline: actionItem.deadline,
+      assigneeEmail: assignee.email,
+      assigneeName: assignee.name,
+      assignedBy: assigner?.name ?? "A teammate",
+    });
+  }
 
   res.status(201).json({ actionItem });
 });
@@ -612,16 +773,54 @@ router.patch("/:id/action-items/:itemId", validateBody(UpdateActionItemSchema), 
   }
 
   const body = req.body as z.infer<typeof UpdateActionItemSchema>;
+  let assignee: { id: string; name: string; email: string } | null = null;
+  if (body.assigneeId) {
+    assignee = await resolveWorkspaceAssignee(access.workspaceId, body.assigneeId);
+    if (!assignee) {
+      res.status(400).json({ error: "Assignee must be a member of this workspace" });
+      return;
+    }
+  }
+
+  const resolvedOwnerName =
+    body.ownerName !== undefined
+      ? body.ownerName
+      : assignee
+        ? assignee.name
+        : undefined;
+
   const actionItem = await prisma.actionItem.update({
     where: { id: existing.id },
     data: {
       ...(body.done !== undefined ? { done: body.done } : {}),
       ...(body.task !== undefined ? { task: body.task } : {}),
-      ...(body.ownerName !== undefined ? { ownerName: body.ownerName } : {}),
+      ...(resolvedOwnerName !== undefined ? { ownerName: resolvedOwnerName } : {}),
       ...(body.deadline !== undefined ? { deadline: body.deadline } : {}),
       ...(body.assigneeId !== undefined ? { assigneeId: body.assigneeId } : {}),
     },
+    include: { assignee: { select: { id: true, name: true, email: true } } },
   });
+
+  if (assignee && assignee.id !== existing.assigneeId) {
+    const meeting = await prisma.meeting.findUnique({
+      where: { id: access.meetingId },
+      select: { title: true },
+    });
+    const assigner = await prisma.user.findUnique({
+      where: { id: req.user!.sub },
+      select: { name: true },
+    });
+    await publishNatsEvent("action_item.assigned", {
+      actionItemId: actionItem.id,
+      meetingId: access.meetingId,
+      meetingTitle: meeting?.title ?? "Meeting",
+      task: actionItem.task,
+      deadline: actionItem.deadline,
+      assigneeEmail: assignee.email,
+      assigneeName: assignee.name,
+      assignedBy: assigner?.name ?? "A teammate",
+    });
+  }
 
   res.json({ actionItem });
 });
@@ -654,6 +853,12 @@ router.post("/", validateBody(CreateMeetingSchema), async (req, res) => {
   const access = await resolveWorkspaceAccess(req.user!.sub, workspaceId, "member");
   if (!access) {
     res.status(403).json({ error: "Workspace not found or insufficient permissions" });
+    return;
+  }
+
+  const quota = await checkUserQuota(req.user!.sub, { requireMeetingSlot: true });
+  if (!quota.allowed) {
+    res.status(402).json({ error: quota.reason, code: "QUOTA_EXCEEDED", usage: quota.usage });
     return;
   }
 
