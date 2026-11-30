@@ -1,4 +1,7 @@
 import asyncio
+import base64
+import hashlib
+import hmac
 import json
 import logging
 import time
@@ -23,6 +26,7 @@ logger = logging.getLogger("transcription-service")
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env.local", extra="ignore")
     PORT: int = 5001
+    JWT_SECRET: str = ""
     DEEPGRAM_API_KEY: str = ""
     NATS_URL: str = "nats://localhost:4222"
     MONGO_URL: str = "mongodb://localhost:27017"
@@ -403,6 +407,75 @@ async def transcribe_file(
     }
 
 
+def _b64url_decode(segment: str) -> bytes:
+    padding = "=" * (-len(segment) % 4)
+    return base64.urlsafe_b64decode(segment + padding)
+
+
+def verify_jwt_token(token: str) -> Optional[str]:
+    if not settings.JWT_SECRET or not token:
+        return None
+    parts = token.split(".")
+    if len(parts) != 3:
+        return None
+    header_b64, payload_b64, sig_b64 = parts
+    try:
+        header = json.loads(_b64url_decode(header_b64))
+        if header.get("alg") != "HS256":
+            return None
+        signing_input = f"{header_b64}.{payload_b64}".encode("utf-8")
+        expected_sig = base64.urlsafe_b64encode(
+            hmac.new(settings.JWT_SECRET.encode("utf-8"), signing_input, hashlib.sha256).digest()
+        ).rstrip(b"=").decode("ascii")
+        if not hmac.compare_digest(expected_sig, sig_b64):
+            return None
+        payload = json.loads(_b64url_decode(payload_b64))
+    except Exception:
+        return None
+
+    exp = payload.get("exp")
+    if exp is not None:
+        try:
+            if float(exp) <= time.time():
+                return None
+        except (TypeError, ValueError):
+            return None
+
+    sub = payload.get("sub")
+    return sub if isinstance(sub, str) and sub else None
+
+
+def verify_meeting_access_sync(user_id: str, meeting_id: str) -> bool:
+    if not settings.DATABASE_URL:
+        return False
+    conn = psycopg2.connect(settings.DATABASE_URL)
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                SELECT w."ownerId", wm."role"::text
+                FROM "Meeting" m
+                JOIN "Workspace" w ON w."id" = m."workspaceId"
+                LEFT JOIN "WorkspaceMember" wm ON wm."workspaceId" = w."id" AND wm."userId" = %s
+                WHERE m."id" = %s AND (w."ownerId" = %s OR wm."userId" = %s)
+                LIMIT 1
+                """,
+                (user_id, meeting_id, user_id, user_id),
+            )
+            row = cur.fetchone()
+            if not row:
+                return False
+            owner_id, role = row
+            if owner_id == user_id:
+                return True
+            return role in ("owner", "admin", "member")
+    except Exception as exc:
+        capture_backend_error("ws_auth_db", exc, meetingId=meeting_id, userId=user_id)
+        return False
+    finally:
+        conn.close()
+
+
 @app.websocket("/ws/transcribe/{meeting_id}")
 async def ws_transcribe_live(websocket: WebSocket, meeting_id: str):
     """
@@ -411,6 +484,26 @@ async def ws_transcribe_live(websocket: WebSocket, meeting_id: str):
     (or simulated fallback), emits transcript.chunk events to NATS, and on close
     uploads the recorded audio to S3 and persists final segments.
     """
+    token = websocket.query_params.get("token")
+    if not token:
+        auth_header = websocket.headers.get("authorization", "")
+        if auth_header.lower().startswith("bearer "):
+            token = auth_header[7:].strip()
+
+    if not token:
+        await websocket.close(code=1008, reason="Missing token")
+        return
+
+    user_id = verify_jwt_token(token)
+    if not user_id:
+        await websocket.close(code=1008, reason="Invalid or expired token")
+        return
+
+    has_access = await asyncio.to_thread(verify_meeting_access_sync, user_id, meeting_id)
+    if not has_access:
+        await websocket.close(code=1008, reason="Forbidden or meeting not found")
+        return
+
     await websocket.accept()
     audio_buffer = bytearray()
     final_segments: List[Dict[str, Any]] = []
