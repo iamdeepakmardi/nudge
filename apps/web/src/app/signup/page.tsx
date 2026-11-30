@@ -1,15 +1,19 @@
 "use client";
 
-import { SubmitEvent, useState } from "react";
+import { SubmitEvent, Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Mic } from "lucide-react";
-import { API_URL, saveAuthTokens } from "@/lib/api";
+import { API_URL, apiFetch, saveAuthTokens } from "@/lib/api";
 
-export default function SignupPage() {
+function SignupContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const inviteToken = searchParams.get("invite") ?? "";
+  const invitedEmail = searchParams.get("email") ?? "";
+
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [email, setEmail] = useState(invitedEmail);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -30,6 +34,13 @@ export default function SignupPage() {
         return;
       }
       saveAuthTokens(data.token, data.refreshToken);
+      if (inviteToken) {
+        await apiFetch("/api/workspaces/invites/accept", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: inviteToken }),
+        }).catch(() => {});
+      }
       router.push("/dashboard");
     } catch {
       setError("Could not reach API server");
@@ -45,7 +56,9 @@ export default function SignupPage() {
           <Mic className="h-6 w-6 text-indigo-400" />
           <span>Nudge</span>
         </div>
-        <p className="text-sm text-zinc-400 text-center mb-6">Create your account</p>
+        <p className="text-sm text-zinc-400 text-center mb-6">
+          {inviteToken ? "Create your account to join the workspace" : "Create your account"}
+        </p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -102,5 +115,19 @@ export default function SignupPage() {
         </p>
       </div>
     </div>
+  );
+}
+
+export default function SignupPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-zinc-950 text-zinc-400 flex items-center justify-center text-sm">
+          Loading...
+        </div>
+      }
+    >
+      <SignupContent />
+    </Suspense>
   );
 }
