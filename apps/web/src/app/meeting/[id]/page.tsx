@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
+import { useWorkspace } from "@/components/workspace-context";
 import { WS_URL, apiFetch } from "@/lib/api";
 import { useLiveAudioCapture } from "@/lib/use-live-audio";
 import type { TranscriptSegment } from "@nudge/types";
@@ -19,6 +20,8 @@ import {
   Pencil,
   Play,
   Plus,
+  RefreshCw,
+  Search,
   Trash2,
   Upload,
   Users,
@@ -27,6 +30,8 @@ import {
 
 interface ActionItem {
   id: string;
+  assigneeId?: string | null;
+  assignee?: { id: string; name: string; email: string } | null;
   ownerName: string;
   task: string;
   deadline: string | null;
@@ -35,6 +40,7 @@ interface ActionItem {
 
 interface MeetingDetail {
   id: string;
+  workspaceId: string;
   title: string;
   meetingUrl: string;
   status: string;
@@ -56,19 +62,28 @@ function formatTimeMs(ms: number): string {
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
+type WorkspaceRole = "owner" | "admin" | "member" | "viewer";
+
 function MeetingDetailContent() {
   const { id } = useParams<{ id: string }>();
+  const { workspaces } = useWorkspace();
   const [meeting, setMeeting] = useState<MeetingDetail | null>(null);
+  const [role, setRole] = useState<WorkspaceRole | null>(null);
   const [segments, setSegments] = useState<TranscriptSegment[]>([]);
   const [interim, setInterim] = useState<TranscriptSegment | null>(null);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
+  const [analyzing, setAnalyzing] = useState(false);
   const [botBusy, setBotBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [audioObjectUrl, setAudioObjectUrl] = useState<string | null>(null);
   const [wsStatus, setWsStatus] = useState<
     "connecting" | "connected" | "reconnecting" | "disconnected"
   >("connecting");
+
+  // Transcript search & filter
+  const [transcriptQuery, setTranscriptQuery] = useState("");
+  const [speakerFilter, setSpeakerFilter] = useState("all");
 
   // Segment editing & speaker renaming
   const [editingSegId, setEditingSegId] = useState<string | null>(null);
@@ -78,14 +93,17 @@ function MeetingDetailContent() {
 
   // Action item CRUD
   const [newTask, setNewTask] = useState("");
+  const [newAssigneeId, setNewAssigneeId] = useState("");
   const [newOwner, setNewOwner] = useState("");
   const [newDeadline, setNewDeadline] = useState("");
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editItemTask, setEditItemTask] = useState("");
+  const [editItemAssigneeId, setEditItemAssigneeId] = useState("");
   const [editItemOwner, setEditItemOwner] = useState("");
   const [editItemDeadline, setEditItemDeadline] = useState("");
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const loadMeeting = useCallback(async () => {
     if (!id) return;
@@ -97,6 +115,7 @@ function MeetingDetailContent() {
     if (meetingRes.ok) {
       const data = await meetingRes.json();
       setMeeting(data?.meeting ?? null);
+      setRole(data?.role ?? null);
     }
     if (transcriptRes.ok) {
       const tData = await transcriptRes.json();
@@ -137,7 +156,7 @@ function MeetingDetailContent() {
     }
   }, []);
 
-  const { recording, elapsedSec, micError, startCapture, stopCapture } = useLiveAudioCapture(
+  const { recording, uploadingRecording, elapsedSec, micError, startCapture, stopCapture } = useLiveAudioCapture(
     id,
     handleLiveSegment,
     () => {
@@ -146,6 +165,7 @@ function MeetingDetailContent() {
   );
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadMeeting().catch(() => setLoading(false));
   }, [loadMeeting]);
 
@@ -210,6 +230,30 @@ function MeetingDetailContent() {
     } finally {
       setProcessing(false);
     }
+  }
+
+  async function rerunAnalysis() {
+    if (!id) return;
+    setAnalyzing(true);
+    setError(null);
+    try {
+      const res = await apiFetch(`/api/meetings/${id}/analyze`, { method: "POST" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error ?? "AI analysis failed");
+        return;
+      }
+      await loadMeeting();
+    } finally {
+      setAnalyzing(false);
+    }
+  }
+
+  function seekToMs(ms: number) {
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.currentTime = Math.max(0, ms / 1000);
+    void audio.play().catch(() => {});
   }
 
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -317,20 +361,33 @@ function MeetingDetailContent() {
     URL.revokeObjectURL(url);
   }
 
+  const meetingWorkspace = workspaces.find((w) => w.id === meeting?.workspaceId);
+  const workspacePeople = meetingWorkspace
+    ? [
+        meetingWorkspace.owner,
+        ...meetingWorkspace.members
+          .map((m) => m.user)
+          .filter((u) => u.id !== meetingWorkspace.owner.id),
+      ]
+    : [];
+
   async function createActionItem(e: React.FormEvent) {
     e.preventDefault();
     if (!id || !newTask.trim()) return;
+    const selectedPerson = workspacePeople.find((p) => p.id === newAssigneeId);
     const res = await apiFetch(`/api/meetings/${id}/action-items`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         task: newTask.trim(),
-        ownerName: newOwner.trim() || "Unassigned",
+        assigneeId: newAssigneeId || null,
+        ownerName: selectedPerson?.name ?? (newOwner.trim() || "Unassigned"),
         deadline: newDeadline.trim() || undefined,
       }),
     });
     if (res.ok) {
       setNewTask("");
+      setNewAssigneeId("");
       setNewOwner("");
       setNewDeadline("");
       await loadMeeting();
@@ -349,12 +406,14 @@ function MeetingDetailContent() {
 
   async function saveActionItemEdit(itemId: string) {
     if (!id || !editItemTask.trim()) return;
+    const selectedPerson = workspacePeople.find((p) => p.id === editItemAssigneeId);
     const res = await apiFetch(`/api/meetings/${id}/action-items/${itemId}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         task: editItemTask.trim(),
-        ownerName: editItemOwner.trim() || "Unassigned",
+        assigneeId: editItemAssigneeId || null,
+        ownerName: selectedPerson?.name ?? (editItemOwner.trim() || "Unassigned"),
         deadline: editItemDeadline.trim() || null,
       }),
     });
@@ -371,9 +430,18 @@ function MeetingDetailContent() {
   }
 
   const uniqueSpeakers = Array.from(new Set(segments.map((s) => s.speaker)));
+  const filteredSegments = segments.filter((seg) => {
+    if (speakerFilter !== "all" && seg.speaker !== speakerFilter) return false;
+    if (transcriptQuery.trim()) {
+      const q = transcriptQuery.trim().toLowerCase();
+      return seg.text.toLowerCase().includes(q) || seg.speaker.toLowerCase().includes(q);
+    }
+    return true;
+  });
+  const canEdit = role !== null && role !== "viewer";
 
   return (
-    <AppShell>
+    <>
       <Link
         href="/dashboard"
         className="inline-flex items-center gap-1.5 text-sm text-zinc-400 hover:text-white mb-4"
@@ -395,6 +463,11 @@ function MeetingDetailContent() {
                 <span className="text-xs px-2.5 py-0.5 rounded-full bg-zinc-800 text-zinc-300 capitalize">
                   {meeting.status}
                 </span>
+                {!canEdit && role === "viewer" && (
+                  <span className="text-xs px-2.5 py-0.5 rounded-full bg-zinc-800/80 text-zinc-400 border border-zinc-700">
+                    View-only
+                  </span>
+                )}
                 {meeting.botStatus && meeting.botStatus !== "idle" && (
                   <span className="text-xs px-2.5 py-0.5 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
                     Bot: {meeting.botStatus}
@@ -425,63 +498,88 @@ function MeetingDetailContent() {
                 {wsStatus}
               </span>
 
-              {meeting.botStatus === "recording" || meeting.botStatus === "in_call" || meeting.botStatus === "joining" ? (
-                <button
-                  onClick={() => void leaveBot()}
-                  disabled={botBusy}
-                  className="inline-flex items-center gap-2 bg-red-600/80 hover:bg-red-500 text-white text-sm font-medium px-3.5 py-2 rounded-md"
-                >
-                  <Bot className="h-4 w-4" /> Leave Call
-                </button>
-              ) : (
-                <button
-                  onClick={() => void joinBot()}
-                  disabled={botBusy}
-                  className="inline-flex items-center gap-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-sm font-medium px-3.5 py-2 rounded-md"
-                >
-                  <Bot className="h-4 w-4 text-indigo-400" />
-                  {botBusy ? "Joining..." : "Send Bot"}
-                </button>
-              )}
+              {canEdit && (
+                <>
+                  {meeting.botStatus === "recording" || meeting.botStatus === "in_call" || meeting.botStatus === "joining" ? (
+                    <button
+                      onClick={() => void leaveBot()}
+                      disabled={botBusy}
+                      className="inline-flex items-center gap-2 bg-red-600/80 hover:bg-red-500 text-white text-sm font-medium px-3.5 py-2 rounded-md"
+                    >
+                      <Bot className="h-4 w-4" /> Leave Call
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => void joinBot()}
+                      disabled={botBusy}
+                      className="inline-flex items-center gap-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-sm font-medium px-3.5 py-2 rounded-md"
+                    >
+                      <Bot className="h-4 w-4 text-indigo-400" />
+                      {botBusy ? "Joining..." : "Send Bot"}
+                    </button>
+                  )}
 
-              {recording ? (
-                <button
-                  onClick={stopCapture}
-                  className="inline-flex items-center gap-2 bg-red-600 hover:bg-red-500 text-white text-sm font-medium px-3.5 py-2 rounded-md animate-pulse"
-                >
-                  <MicOff className="h-4 w-4" /> Stop Mic ({formatTimeMs(elapsedSec * 1000)})
-                </button>
-              ) : (
-                <button
-                  onClick={() => void startCapture()}
-                  className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 text-white text-sm font-medium px-3.5 py-2 rounded-md"
-                >
-                  <Mic className="h-4 w-4" /> Live Mic
-                </button>
-              )}
+                  {recording ? (
+                    <button
+                      onClick={stopCapture}
+                      className="inline-flex items-center gap-2 bg-red-600 hover:bg-red-500 text-white text-sm font-medium px-3.5 py-2 rounded-md animate-pulse"
+                    >
+                      <MicOff className="h-4 w-4" /> Stop Mic ({formatTimeMs(elapsedSec * 1000)})
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => void startCapture()}
+                      disabled={uploadingRecording}
+                      className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-medium px-3.5 py-2 rounded-md"
+                    >
+                      <Mic className="h-4 w-4" /> {uploadingRecording ? "Saving..." : "Live Mic"}
+                    </button>
+                  )}
 
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="audio/*,video/*"
-                onChange={handleFileUpload}
-                className="hidden"
-              />
-              <button
-                onClick={() => fileInputRef.current?.click()}
-                disabled={processing}
-                className="inline-flex items-center gap-2 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-100 text-sm font-medium px-3.5 py-2 rounded-md"
-              >
-                <Upload className="h-4 w-4" /> Upload Audio
-              </button>
-              <button
-                onClick={runDemoTranscribe}
-                disabled={processing}
-                className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-medium px-3.5 py-2 rounded-md"
-              >
-                <Play className="h-4 w-4" />
-                {processing ? "Processing..." : "Run Demo"}
-              </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="audio/*,video/*"
+                    onChange={handleFileUpload}
+                    className="hidden"
+                  />
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={processing}
+                    className="inline-flex items-center gap-2 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-100 text-sm font-medium px-3.5 py-2 rounded-md"
+                  >
+                    <Upload className="h-4 w-4" /> Upload Audio
+                  </button>
+                  <button
+                    onClick={runDemoTranscribe}
+                    disabled={processing}
+                    className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-medium px-3.5 py-2 rounded-md"
+                  >
+                    <Play className="h-4 w-4" />
+                    {processing ? "Processing..." : "Run Demo"}
+                  </button>
+                  {segments.length > 0 && (
+                    <button
+                      onClick={() => void rerunAnalysis()}
+                      disabled={analyzing}
+                      className="inline-flex items-center gap-2 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-100 text-sm font-medium px-3.5 py-2 rounded-md"
+                    >
+                      <RefreshCw className={`h-4 w-4 ${analyzing ? "animate-spin" : ""}`} />
+                      {analyzing ? "Analyzing..." : "Re-run AI"}
+                    </button>
+                  )}
+                  {meeting.status === "failed" && (
+                    <button
+                      onClick={() => void (segments.length > 0 ? rerunAnalysis() : runDemoTranscribe())}
+                      disabled={analyzing || processing}
+                      className="inline-flex items-center gap-2 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-sm font-medium px-3.5 py-2 rounded-md"
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                      Retry Failed Meeting
+                    </button>
+                  )}
+                </>
+              )}
             </div>
           </div>
 
@@ -495,7 +593,7 @@ function MeetingDetailContent() {
           {audioObjectUrl && (
             <div className="border border-zinc-800 bg-zinc-900/50 rounded-xl p-4">
               <p className="text-xs font-medium text-zinc-400 mb-2">Meeting Recording Playback</p>
-              <audio controls src={audioObjectUrl} className="w-full" />
+              <audio ref={audioRef} controls src={audioObjectUrl} className="w-full" />
             </div>
           )}
 
@@ -530,39 +628,60 @@ function MeetingDetailContent() {
               <div className="border border-zinc-800 bg-zinc-900/50 rounded-xl p-5">
                 <h2 className="font-semibold mb-3">Action Items</h2>
 
-                <form onSubmit={createActionItem} className="grid sm:grid-cols-4 gap-2 mb-4">
-                  <input
-                    type="text"
-                    required
-                    value={newTask}
-                    onChange={(e) => setNewTask(e.target.value)}
-                    placeholder="New action item..."
-                    className="sm:col-span-2 px-3 py-1.5 bg-zinc-950 border border-zinc-800 rounded text-sm"
-                  />
-                  <input
-                    type="text"
-                    value={newOwner}
-                    onChange={(e) => setNewOwner(e.target.value)}
-                    placeholder="Owner"
-                    className="px-3 py-1.5 bg-zinc-950 border border-zinc-800 rounded text-sm"
-                  />
-                  <div className="flex gap-2">
+                {canEdit && (
+                  <form onSubmit={createActionItem} className="grid sm:grid-cols-4 gap-2 mb-4">
                     <input
                       type="text"
-                      value={newDeadline}
-                      onChange={(e) => setNewDeadline(e.target.value)}
-                      placeholder="Deadline"
-                      className="w-full px-3 py-1.5 bg-zinc-950 border border-zinc-800 rounded text-sm"
+                      required
+                      value={newTask}
+                      onChange={(e) => setNewTask(e.target.value)}
+                      placeholder="New action item..."
+                      className="sm:col-span-2 px-3 py-1.5 bg-zinc-950 border border-zinc-800 rounded text-sm"
                     />
-                    <button
-                      type="submit"
-                      className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-sm shrink-0"
-                      title="Add action item"
-                    >
-                      <Plus className="h-4 w-4" />
-                    </button>
-                  </div>
-                </form>
+                    {workspacePeople.length > 0 ? (
+                      <select
+                        value={newAssigneeId}
+                        onChange={(e) => {
+                          setNewAssigneeId(e.target.value);
+                          const person = workspacePeople.find((p) => p.id === e.target.value);
+                          if (person) setNewOwner(person.name);
+                        }}
+                        className="px-3 py-1.5 bg-zinc-950 border border-zinc-800 rounded text-sm"
+                      >
+                        <option value="">Unassigned</option>
+                        {workspacePeople.map((person) => (
+                          <option key={person.id} value={person.id}>
+                            {person.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="text"
+                        value={newOwner}
+                        onChange={(e) => setNewOwner(e.target.value)}
+                        placeholder="Owner"
+                        className="px-3 py-1.5 bg-zinc-950 border border-zinc-800 rounded text-sm"
+                      />
+                    )}
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={newDeadline}
+                        onChange={(e) => setNewDeadline(e.target.value)}
+                        placeholder="Deadline"
+                        className="w-full px-3 py-1.5 bg-zinc-950 border border-zinc-800 rounded text-sm"
+                      />
+                      <button
+                        type="submit"
+                        className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white rounded text-sm shrink-0"
+                        title="Add action item"
+                      >
+                        <Plus className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </form>
+                )}
 
                 {meeting.actionItems.length === 0 ? (
                   <p className="text-sm text-zinc-500">No action items extracted yet.</p>
@@ -573,16 +692,26 @@ function MeetingDetailContent() {
                         key={item.id}
                         className="flex items-start gap-3 p-2.5 rounded-lg bg-zinc-950/60 border border-zinc-800/70"
                       >
-                        <button
-                          onClick={() => void toggleActionItem(item.id, item.done)}
-                          className="mt-0.5 text-indigo-400"
-                        >
-                          {item.done ? (
-                            <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                          ) : (
-                            <Circle className="h-4 w-4" />
-                          )}
-                        </button>
+                        {canEdit ? (
+                          <button
+                            onClick={() => void toggleActionItem(item.id, item.done)}
+                            className="mt-0.5 text-indigo-400"
+                          >
+                            {item.done ? (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                            ) : (
+                              <Circle className="h-4 w-4" />
+                            )}
+                          </button>
+                        ) : (
+                          <span className="mt-0.5 text-indigo-400">
+                            {item.done ? (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                            ) : (
+                              <Circle className="h-4 w-4" />
+                            )}
+                          </span>
+                        )}
 
                         {editingItemId === item.id ? (
                           <div className="flex-1 grid sm:grid-cols-3 gap-2">
@@ -591,12 +720,31 @@ function MeetingDetailContent() {
                               onChange={(e) => setEditItemTask(e.target.value)}
                               className="sm:col-span-3 px-2 py-1 bg-zinc-900 border border-zinc-700 rounded text-sm"
                             />
-                            <input
-                              value={editItemOwner}
-                              onChange={(e) => setEditItemOwner(e.target.value)}
-                              placeholder="Owner"
-                              className="px-2 py-1 bg-zinc-900 border border-zinc-700 rounded text-xs"
-                            />
+                            {workspacePeople.length > 0 ? (
+                              <select
+                                value={editItemAssigneeId}
+                                onChange={(e) => {
+                                  setEditItemAssigneeId(e.target.value);
+                                  const person = workspacePeople.find((p) => p.id === e.target.value);
+                                  if (person) setEditItemOwner(person.name);
+                                }}
+                                className="px-2 py-1 bg-zinc-900 border border-zinc-700 rounded text-xs"
+                              >
+                                <option value="">Unassigned</option>
+                                {workspacePeople.map((person) => (
+                                  <option key={person.id} value={person.id}>
+                                    {person.name}
+                                  </option>
+                                ))}
+                              </select>
+                            ) : (
+                              <input
+                                value={editItemOwner}
+                                onChange={(e) => setEditItemOwner(e.target.value)}
+                                placeholder="Owner"
+                                className="px-2 py-1 bg-zinc-900 border border-zinc-700 rounded text-xs"
+                              />
+                            )}
                             <input
                               value={editItemDeadline}
                               onChange={(e) => setEditItemDeadline(e.target.value)}
@@ -624,17 +772,19 @@ function MeetingDetailContent() {
                               {item.task}
                             </p>
                             <p className="text-xs text-zinc-500 mt-0.5">
-                              {item.ownerName} {item.deadline ? `· Due ${item.deadline}` : ""}
+                              {item.assignee?.name ?? item.ownerName}{" "}
+                              {item.deadline ? `· Due ${item.deadline}` : ""}
                             </p>
                           </div>
                         )}
 
-                        {editingItemId !== item.id && (
+                        {canEdit && editingItemId !== item.id && (
                           <div className="flex items-center gap-1">
                             <button
                               onClick={() => {
                                 setEditingItemId(item.id);
                                 setEditItemTask(item.task);
+                                setEditItemAssigneeId(item.assigneeId ?? "");
                                 setEditItemOwner(item.ownerName);
                                 setEditItemDeadline(item.deadline ?? "");
                               }}
@@ -678,7 +828,7 @@ function MeetingDetailContent() {
                   )}
                 </div>
 
-                {uniqueSpeakers.length > 0 && (
+                {canEdit && uniqueSpeakers.length > 0 && (
                   <form onSubmit={handleRenameSpeaker} className="flex flex-wrap gap-2 mb-4 pb-3 border-b border-zinc-800">
                     <select
                       value={renameFrom}
@@ -708,19 +858,63 @@ function MeetingDetailContent() {
                   </form>
                 )}
 
+                {segments.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mb-4">
+                    <div className="relative flex-1 min-w-[180px]">
+                      <Search className="h-3.5 w-3.5 text-zinc-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={transcriptQuery}
+                        onChange={(e) => setTranscriptQuery(e.target.value)}
+                        placeholder="Search transcript..."
+                        className="w-full pl-8 pr-3 py-1.5 bg-zinc-950 border border-zinc-800 rounded text-xs focus:outline-none focus:border-indigo-500"
+                      />
+                    </div>
+                    {uniqueSpeakers.length > 1 && (
+                      <select
+                        value={speakerFilter}
+                        onChange={(e) => setSpeakerFilter(e.target.value)}
+                        className="px-2.5 py-1.5 bg-zinc-950 border border-zinc-800 rounded text-xs"
+                      >
+                        <option value="all">All speakers</option>
+                        {uniqueSpeakers.map((sp) => (
+                          <option key={sp} value={sp}>
+                            {sp}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </div>
+                )}
+
                 {segments.length === 0 && !interim ? (
                   <p className="text-sm text-zinc-500">
                     Transcript will stream here in real time during the call.
                   </p>
+                ) : filteredSegments.length === 0 && !interim ? (
+                  <p className="text-sm text-zinc-500">
+                    No transcript segments match your search.
+                  </p>
                 ) : (
                   <div className="space-y-3 text-sm">
-                    {segments.map((seg) => (
+                    {filteredSegments.map((seg) => (
                       <div key={seg.id} className="group flex items-start justify-between gap-2">
                         <div className="flex-1">
                           <div className="flex items-center gap-2">
-                            <span className="text-xs font-mono text-zinc-500">
-                              {formatTimeMs(seg.startTimeMs)}
-                            </span>
+                            {audioObjectUrl ? (
+                              <button
+                                type="button"
+                                onClick={() => seekToMs(seg.startTimeMs)}
+                                title="Jump to timestamp"
+                                className="text-xs font-mono text-indigo-400 hover:text-indigo-300 hover:underline"
+                              >
+                                {formatTimeMs(seg.startTimeMs)}
+                              </button>
+                            ) : (
+                              <span className="text-xs font-mono text-zinc-500">
+                                {formatTimeMs(seg.startTimeMs)}
+                              </span>
+                            )}
                             <span className="font-medium text-indigo-400">{seg.speaker}</span>
                             <span className="text-[11px] text-zinc-500">
                               {Math.round(seg.confidence * 100)}%
@@ -750,7 +944,7 @@ function MeetingDetailContent() {
                             <p className="text-zinc-300 mt-0.5">{seg.text}</p>
                           )}
                         </div>
-                        {editingSegId !== seg.id && (
+                        {canEdit && editingSegId !== seg.id && (
                           <button
                             onClick={() => {
                               setEditingSegId(seg.id);
@@ -802,20 +996,22 @@ function MeetingDetailContent() {
           </div>
         </div>
       )}
-    </AppShell>
+    </>
   );
 }
 
 export default function MeetingDetailPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-zinc-950 text-zinc-400 flex items-center justify-center text-sm">
-          Loading meeting...
-        </div>
-      }
-    >
-      <MeetingDetailContent />
-    </Suspense>
+    <AppShell>
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-zinc-950 text-zinc-400 flex items-center justify-center text-sm">
+            Loading meeting...
+          </div>
+        }
+      >
+        <MeetingDetailContent />
+      </Suspense>
+    </AppShell>
   );
 }

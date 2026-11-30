@@ -3,11 +3,14 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
+import { useWorkspace, type WorkspaceRole } from "@/components/workspace-context";
 import { apiFetch } from "@/lib/api";
 import type { Meeting } from "@nudge/types";
 import { Calendar, Search, Video, Plus, Pencil, Trash2, Check, X } from "lucide-react";
 
 const STATUSES = ["all", "completed", "recording", "processing", "scheduled", "failed"] as const;
+
+type DashboardMeeting = Meeting & { userRole?: WorkspaceRole };
 
 interface CalendarEvent {
   id: string;
@@ -26,10 +29,12 @@ interface SearchMatch {
   matchedSnippet?: string | null;
 }
 
-export default function DashboardPage() {
-  const [meetings, setMeetings] = useState<Meeting[]>([]);
+function DashboardContent() {
+  const { workspaces, activeWorkspaceId } = useWorkspace();
+  const [meetings, setMeetings] = useState<DashboardMeeting[]>([]);
   const [searchMatches, setSearchMatches] = useState<SearchMatch[] | null>(null);
   const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
+  const [workspaceFilter, setWorkspaceFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<(typeof STATUSES)[number]>("all");
   const [page, setPage] = useState(1);
@@ -39,36 +44,45 @@ export default function DashboardPage() {
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
+  const [deleteTarget, setDeleteTarget] = useState<DashboardMeeting | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  const loadMeetings = useCallback(async (q: string, status: string, currentPage: number) => {
-    const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    if (status !== "all") params.set("status", status);
-    params.set("page", String(currentPage));
-    params.set("limit", "12");
+  const loadMeetings = useCallback(
+    async (q: string, status: string, workspaceId: string, currentPage: number) => {
+      const params = new URLSearchParams();
+      if (q) params.set("q", q);
+      if (status !== "all") params.set("status", status);
+      if (workspaceId !== "all") params.set("workspaceId", workspaceId);
+      params.set("page", String(currentPage));
+      params.set("limit", "12");
 
-    const res = await apiFetch(`/api/meetings?${params.toString()}`);
-    if (res.ok) {
-      const data = await res.json();
-      setMeetings(data.meetings ?? []);
-      setTotalPages(data.pagination?.totalPages ?? 1);
-    }
-
-    if (q.trim().length >= 2) {
-      const ftsRes = await apiFetch(`/api/meetings/search?q=${encodeURIComponent(q.trim())}`);
-      if (ftsRes.ok) {
-        const ftsData = await ftsRes.json();
-        setSearchMatches(ftsData.meetings ?? []);
+      const res = await apiFetch(`/api/meetings?${params.toString()}`);
+      if (res.ok) {
+        const data = await res.json();
+        setMeetings(data.meetings ?? []);
+        setTotalPages(data.pagination?.totalPages ?? 1);
       }
-    } else {
-      setSearchMatches(null);
-    }
-  }, []);
+
+      if (q.trim().length >= 2) {
+        const ftsParams = new URLSearchParams({ q: q.trim() });
+        if (status !== "all") ftsParams.set("status", status);
+        if (workspaceId !== "all") ftsParams.set("workspaceId", workspaceId);
+        const ftsRes = await apiFetch(`/api/meetings/search?${ftsParams.toString()}`);
+        if (ftsRes.ok) {
+          const ftsData = await ftsRes.json();
+          setSearchMatches(ftsData.meetings ?? []);
+        }
+      } else {
+        setSearchMatches(null);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadMeetings(query, statusFilter, page);
-  }, [query, statusFilter, page, loadMeetings]);
+    void loadMeetings(query, statusFilter, workspaceFilter, page);
+  }, [query, statusFilter, workspaceFilter, page, loadMeetings]);
 
   useEffect(() => {
     apiFetch("/api/calendar/events")
@@ -85,12 +99,16 @@ export default function DashboardPage() {
       const res = await apiFetch("/api/meetings", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: meetingTitle, meetingUrl: url }),
+        body: JSON.stringify({
+          title: meetingTitle,
+          meetingUrl: url,
+          ...(activeWorkspaceId ? { workspaceId: activeWorkspaceId } : {}),
+        }),
       });
       if (res.ok) {
         setTitle("");
         setMeetingUrl("");
-        await loadMeetings(query, statusFilter, page);
+        await loadMeetings(query, statusFilter, workspaceFilter, page);
       }
     } finally {
       setCreating(false);
@@ -111,19 +129,25 @@ export default function DashboardPage() {
     });
     if (res.ok) {
       setEditingId(null);
-      await loadMeetings(query, statusFilter, page);
+      await loadMeetings(query, statusFilter, workspaceFilter, page);
     }
   }
 
   async function deleteMeeting(meetingId: string) {
-    const res = await apiFetch(`/api/meetings/${meetingId}`, { method: "DELETE" });
-    if (res.ok) {
-      await loadMeetings(query, statusFilter, page);
+    setDeleting(true);
+    try {
+      const res = await apiFetch(`/api/meetings/${meetingId}`, { method: "DELETE" });
+      if (res.ok) {
+        setDeleteTarget(null);
+        await loadMeetings(query, statusFilter, workspaceFilter, page);
+      }
+    } finally {
+      setDeleting(false);
     }
   }
 
   return (
-    <AppShell>
+    <>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
           <h1 className="text-2xl font-bold">Meetings</h1>
@@ -210,7 +234,24 @@ export default function DashboardPage() {
             className="w-full pl-9 pr-3 py-2 bg-zinc-900 border border-zinc-800 rounded-md text-sm focus:outline-none focus:border-indigo-500"
           />
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {workspaces.length > 1 && (
+            <select
+              value={workspaceFilter}
+              onChange={(e) => {
+                setWorkspaceFilter(e.target.value);
+                setPage(1);
+              }}
+              className="px-3 py-1.5 rounded-md text-xs bg-zinc-900 text-zinc-300 border border-zinc-800 focus:outline-none focus:border-indigo-500"
+            >
+              <option value="all">All workspaces</option>
+              {workspaces.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          )}
           {STATUSES.map((s) => (
             <button
               key={s}
@@ -314,23 +355,27 @@ export default function DashboardPage() {
                   >
                     {m.status}
                   </span>
-                  <button
-                    onClick={() => {
-                      setEditingId(m.id);
-                      setEditingTitle(m.title);
-                    }}
-                    className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded"
-                    title="Rename meeting"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                  </button>
-                  <button
-                    onClick={() => void deleteMeeting(m.id)}
-                    className="p-1.5 text-zinc-400 hover:text-red-400 hover:bg-zinc-800 rounded"
-                    title="Delete meeting"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                  </button>
+                  {(m.userRole === "owner" || m.userRole === "admin") && (
+                    <>
+                      <button
+                        onClick={() => {
+                          setEditingId(m.id);
+                          setEditingTitle(m.title);
+                        }}
+                        className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded"
+                        title="Rename meeting"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        onClick={() => setDeleteTarget(m)}
+                        className="p-1.5 text-zinc-400 hover:text-red-400 hover:bg-zinc-800 rounded"
+                        title="Delete meeting"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -362,6 +407,45 @@ export default function DashboardPage() {
           )}
         </div>
       )}
+
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
+          <div className="w-full max-w-md border border-zinc-800 bg-zinc-900 rounded-xl p-6 space-y-4">
+            <h2 className="text-lg font-semibold text-white">Delete Meeting?</h2>
+            <p className="text-sm text-zinc-400">
+              Are you sure you want to delete{" "}
+              <span className="text-zinc-200 font-medium">{deleteTarget.title}</span>? This will
+              permanently remove the meeting, transcript, action items, and any S3 audio recording.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setDeleteTarget(null)}
+                disabled={deleting}
+                className="px-4 py-2 rounded-md text-sm bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void deleteMeeting(deleteTarget.id)}
+                disabled={deleting}
+                className="px-4 py-2 rounded-md text-sm bg-red-600 hover:bg-red-500 text-white font-medium disabled:opacity-50"
+              >
+                {deleting ? "Deleting..." : "Delete Permanently"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <AppShell>
+      <DashboardContent />
     </AppShell>
   );
 }

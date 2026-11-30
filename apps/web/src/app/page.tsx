@@ -26,16 +26,10 @@ export default function LandingPage() {
         </p>
         <div className="flex flex-wrap gap-4 justify-center mb-16">
           <Link
-            href="/login"
+            href="/signup"
             className="bg-indigo-600 hover:bg-indigo-500 text-white px-6 py-3 rounded-md font-medium"
           >
             Get Started Free
-          </Link>
-          <Link
-            href="/signup"
-            className="border border-zinc-700 hover:bg-zinc-900 text-zinc-200 px-6 py-3 rounded-md font-medium"
-          >
-            View Demo Dashboard
           </Link>
         </div>
 

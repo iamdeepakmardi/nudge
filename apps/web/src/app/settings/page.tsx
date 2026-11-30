@@ -3,7 +3,8 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
-import { apiFetch } from "@/lib/api";
+import { useWorkspace } from "@/components/workspace-context";
+import { apiFetch, clearAuthTokens } from "@/lib/api";
 
 interface IntegrationRecord {
   provider: string;
@@ -15,19 +16,6 @@ interface IntegrationRecord {
     hubspotAccessToken?: string;
   } | null;
   lastTestStatus?: string | null;
-}
-
-interface WorkspaceMemberItem {
-  id: string;
-  role: "owner" | "admin" | "member" | "viewer";
-  user: { id: string; name: string; email: string };
-}
-
-interface WorkspaceItem {
-  id: string;
-  name: string;
-  owner: { id: string; name: string; email: string };
-  members: WorkspaceMemberItem[];
 }
 
 interface InvoiceItem {
@@ -50,15 +38,35 @@ interface UsageInfo {
 function SettingsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const {
+    workspaces,
+    activeWorkspace,
+    activeWorkspaceId,
+    setActiveWorkspaceId,
+    activeRole,
+    refreshWorkspaces,
+  } = useWorkspace();
 
   // Profile
   const [profileName, setProfileName] = useState("");
   const [profileEmail, setProfileEmail] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordBusy, setPasswordBusy] = useState(false);
 
-  // Workspace RBAC
-  const [workspaces, setWorkspaces] = useState<WorkspaceItem[]>([]);
+  // Workspace Management & RBAC
+  const [newWorkspaceName, setNewWorkspaceName] = useState("");
+  const [renameWorkspaceName, setRenameWorkspaceName] = useState<string | null>(null);
+  const [workspaceBusy, setWorkspaceBusy] = useState(false);
+  const [confirmDeleteWs, setConfirmDeleteWs] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"admin" | "member" | "viewer">("member");
+
+  // Account Deletion
+  const [deletePassword, setDeletePassword] = useState("");
+  const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   // Integrations
   const [integrations, setIntegrations] = useState<Record<string, IntegrationRecord>>({
@@ -79,10 +87,10 @@ function SettingsContent() {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
-    const [meRes, wsRes, intRes, billRes, invRes, usageRes] = await Promise.all([
+    const wsQuery = activeWorkspaceId ? `?workspaceId=${encodeURIComponent(activeWorkspaceId)}` : "";
+    const [meRes, intRes, billRes, invRes, usageRes] = await Promise.all([
       apiFetch("/auth/me"),
-      apiFetch("/api/workspaces"),
-      apiFetch("/api/integrations"),
+      apiFetch(`/api/integrations${wsQuery}`),
       apiFetch("/api/billing"),
       apiFetch("/api/billing/invoices"),
       apiFetch("/api/billing/usage"),
@@ -94,10 +102,6 @@ function SettingsContent() {
         setProfileName(data.user.name ?? "");
         setProfileEmail(data.user.email ?? "");
       }
-    }
-    if (wsRes.ok) {
-      const data = await wsRes.json();
-      if (Array.isArray(data?.workspaces)) setWorkspaces(data.workspaces);
     }
     if (intRes.ok) {
       const data = await intRes.json();
@@ -130,7 +134,7 @@ function SettingsContent() {
       const data = await usageRes.json();
       if (data?.plan) setUsage(data);
     }
-  }, []);
+  }, [activeWorkspaceId]);
 
   useEffect(() => {
     const token = localStorage.getItem("nudge_token");
@@ -196,35 +200,172 @@ function SettingsContent() {
     setStatusMsg(res.ok ? "Profile updated." : (data.error ?? "Failed to update profile."));
   }
 
+  async function changePassword(e: React.FormEvent) {
+    e.preventDefault();
+    if (newPassword.length < 8) {
+      setStatusMsg("New password must be at least 8 characters.");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      setStatusMsg("New passwords do not match.");
+      return;
+    }
+    setPasswordBusy(true);
+    try {
+      const res = await apiFetch("/auth/me", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setCurrentPassword("");
+        setNewPassword("");
+        setConfirmPassword("");
+        setStatusMsg("Password updated.");
+      } else {
+        setStatusMsg(data.error ?? "Failed to update password.");
+      }
+    } finally {
+      setPasswordBusy(false);
+    }
+  }
+
+  async function createWorkspace(e: React.FormEvent) {
+    e.preventDefault();
+    if (!newWorkspaceName.trim()) return;
+    setWorkspaceBusy(true);
+    try {
+      const res = await apiFetch("/api/workspaces", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: newWorkspaceName.trim() }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.workspace?.id) {
+        setNewWorkspaceName("");
+        await refreshWorkspaces();
+        setActiveWorkspaceId(data.workspace.id);
+        setStatusMsg(`Workspace "${data.workspace.name}" created.`);
+      } else {
+        setStatusMsg(data.error ?? "Failed to create workspace.");
+      }
+    } finally {
+      setWorkspaceBusy(false);
+    }
+  }
+
+  async function renameWorkspace(e: React.FormEvent) {
+    e.preventDefault();
+    const nextName = (renameWorkspaceName ?? activeWorkspace?.name ?? "").trim();
+    if (!activeWorkspaceId || !nextName) return;
+    setWorkspaceBusy(true);
+    try {
+      const res = await apiFetch(`/api/workspaces/${activeWorkspaceId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: nextName }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setRenameWorkspaceName(null);
+        await refreshWorkspaces();
+        setStatusMsg("Workspace renamed.");
+      } else {
+        setStatusMsg(data.error ?? "Failed to rename workspace.");
+      }
+    } finally {
+      setWorkspaceBusy(false);
+    }
+  }
+
+  async function deleteWorkspace() {
+    if (!activeWorkspaceId) return;
+    setWorkspaceBusy(true);
+    try {
+      const res = await apiFetch(`/api/workspaces/${activeWorkspaceId}`, { method: "DELETE" });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setConfirmDeleteWs(false);
+        await refreshWorkspaces();
+        setStatusMsg("Workspace deleted.");
+      } else {
+        setStatusMsg(data.error ?? "Failed to delete workspace.");
+      }
+    } finally {
+      setWorkspaceBusy(false);
+    }
+  }
+
   async function inviteMember(e: React.FormEvent) {
     e.preventDefault();
     const res = await apiFetch("/api/workspaces/members", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: inviteEmail, role: inviteRole }),
+      body: JSON.stringify({
+        email: inviteEmail,
+        role: inviteRole,
+        ...(activeWorkspaceId ? { workspaceId: activeWorkspaceId } : {}),
+      }),
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
       setInviteEmail("");
-      setStatusMsg("Workspace member added.");
-      await loadAll();
+      setStatusMsg(
+        data.pending
+          ? `Invitation sent to ${data.invite?.email ?? inviteEmail}.`
+          : "Workspace member added."
+      );
+      await refreshWorkspaces();
     } else {
       setStatusMsg(data.error ?? "Failed to add member.");
     }
   }
 
+  async function revokeInvite(inviteId: string) {
+    const res = await apiFetch(`/api/workspaces/invites/${inviteId}`, { method: "DELETE" });
+    if (res.ok) {
+      setStatusMsg("Invitation revoked.");
+      await refreshWorkspaces();
+    }
+  }
+
   async function updateMemberRole(memberId: string, role: "admin" | "member" | "viewer") {
-    const res = await apiFetch(`/api/workspaces/members/${memberId}`, {
+    const wsQuery = activeWorkspaceId ? `?workspaceId=${encodeURIComponent(activeWorkspaceId)}` : "";
+    const res = await apiFetch(`/api/workspaces/members/${memberId}${wsQuery}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ role }),
     });
-    if (res.ok) await loadAll();
+    if (res.ok) await refreshWorkspaces();
   }
 
   async function removeMember(memberId: string) {
-    const res = await apiFetch(`/api/workspaces/members/${memberId}`, { method: "DELETE" });
-    if (res.ok) await loadAll();
+    const wsQuery = activeWorkspaceId ? `?workspaceId=${encodeURIComponent(activeWorkspaceId)}` : "";
+    const res = await apiFetch(`/api/workspaces/members/${memberId}${wsQuery}`, { method: "DELETE" });
+    if (res.ok) await refreshWorkspaces();
+  }
+
+  async function deleteAccount(e: React.FormEvent) {
+    e.preventDefault();
+    if (!deletePassword) return;
+    setDeletingAccount(true);
+    try {
+      const res = await apiFetch("/auth/me", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: deletePassword }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setStatusMsg(data.error ?? "Failed to delete account.");
+        return;
+      }
+      clearAuthTokens();
+      router.replace("/");
+    } finally {
+      setDeletingAccount(false);
+    }
   }
 
   async function saveIntegration(
@@ -234,7 +375,10 @@ function SettingsContent() {
     const res = await apiFetch(`/api/integrations/${provider}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      body: JSON.stringify({
+        ...payload,
+        ...(activeWorkspaceId ? { workspaceId: activeWorkspaceId } : {}),
+      }),
     });
     if (res.ok) {
       const data = await res.json();
@@ -244,14 +388,16 @@ function SettingsContent() {
   }
 
   async function testIntegration(provider: "slack" | "notion" | "hubspot") {
-    const res = await apiFetch(`/api/integrations/${provider}/test`, { method: "POST" });
+    const wsQuery = activeWorkspaceId ? `?workspaceId=${encodeURIComponent(activeWorkspaceId)}` : "";
+    const res = await apiFetch(`/api/integrations/${provider}/test${wsQuery}`, { method: "POST" });
     const data = await res.json().catch(() => ({}));
     setStatusMsg(data.message ?? data.error ?? `Test completed for ${provider}`);
     await loadAll();
   }
 
   async function deleteIntegration(provider: "slack" | "notion" | "hubspot") {
-    const res = await apiFetch(`/api/integrations/${provider}`, { method: "DELETE" });
+    const wsQuery = activeWorkspaceId ? `?workspaceId=${encodeURIComponent(activeWorkspaceId)}` : "";
+    const res = await apiFetch(`/api/integrations/${provider}${wsQuery}`, { method: "DELETE" });
     if (res.ok) {
       setStatusMsg(`${provider} disconnected.`);
       await loadAll();
@@ -267,7 +413,7 @@ function SettingsContent() {
     if (res.ok) {
       const data = await res.json();
       if (data.checkoutUrl) {
-        window.location.href = data.checkoutUrl;
+        window.location.assign(data.checkoutUrl);
         return;
       }
       setPlan(data.plan ?? nextPlan);
@@ -280,7 +426,7 @@ function SettingsContent() {
     const res = await apiFetch("/api/billing/portal", { method: "POST" });
     const data = await res.json().catch(() => ({}));
     if (data.portalUrl) {
-      window.location.href = data.portalUrl;
+      window.location.assign(data.portalUrl);
     } else {
       setStatusMsg(`Billing portal active in ${data.mode ?? "local"} mode (Plan: ${data.plan ?? plan}).`);
     }
@@ -300,14 +446,25 @@ function SettingsContent() {
     const data = await res.json();
     if (data.codeVerifier) sessionStorage.setItem("nudge_pkce_verifier", data.codeVerifier);
     if (data.state) sessionStorage.setItem("nudge_oauth_state", data.state);
-    if (data.url) window.location.href = data.url;
+    if (data.url) window.location.assign(data.url);
   }
 
-  const primaryWorkspace = workspaces[0];
+  async function disconnectGoogleCalendar() {
+    const res = await apiFetch("/api/calendar/connection", { method: "DELETE" });
+    if (res.ok) {
+      setCalendarConnected(false);
+      setStatusMsg("Google Calendar disconnected.");
+    } else {
+      setStatusMsg("Failed to disconnect Google Calendar.");
+    }
+  }
+
+  const primaryWorkspace = activeWorkspace;
+  const canManageWorkspace = activeRole === "owner" || activeRole === "admin";
+  const ownedWorkspacesCount = workspaces.filter((w) => w.currentUserRole === "owner").length;
 
   return (
-    <AppShell>
-      <div className="max-w-3xl space-y-6">
+    <div className="max-w-3xl space-y-6">
         <div>
           <h1 className="text-2xl font-bold">Settings</h1>
           <p className="text-sm text-zinc-400">
@@ -348,6 +505,157 @@ function SettingsContent() {
           </button>
         </form>
 
+        {/* Change Password */}
+        <form onSubmit={changePassword} className="border border-zinc-800 bg-zinc-900/50 rounded-xl p-5 space-y-3">
+          <h2 className="font-semibold">Change Password</h2>
+          <div className="grid sm:grid-cols-3 gap-3">
+            <input
+              type="password"
+              required
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder="Current password"
+              className="px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-md text-sm"
+            />
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="New password (min 8 chars)"
+              className="px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-md text-sm"
+            />
+            <input
+              type="password"
+              required
+              minLength={8}
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="Confirm new password"
+              className="px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-md text-sm"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={passwordBusy}
+            className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm px-4 py-2 rounded-md"
+          >
+            {passwordBusy ? "Updating..." : "Update Password"}
+          </button>
+        </form>
+
+        {/* Workspaces Management */}
+        <div className="border border-zinc-800 bg-zinc-900/50 rounded-xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">Workspaces</h2>
+              <p className="text-xs text-zinc-400">
+                Create, switch, rename, or delete workspaces
+              </p>
+            </div>
+            {workspaces.length > 0 && (
+              <select
+                value={activeWorkspaceId ?? ""}
+                onChange={(e) => {
+                  setActiveWorkspaceId(e.target.value);
+                  setRenameWorkspaceName(null);
+                  setConfirmDeleteWs(false);
+                }}
+                aria-label="Select workspace"
+                className="px-3 py-1.5 bg-zinc-950 border border-zinc-800 rounded-md text-sm"
+              >
+                {workspaces.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name} ({w.currentUserRole ?? "member"})
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+
+          <form onSubmit={createWorkspace} className="flex flex-wrap gap-2">
+            <input
+              type="text"
+              required
+              value={newWorkspaceName}
+              onChange={(e) => setNewWorkspaceName(e.target.value)}
+              placeholder="New workspace name..."
+              className="flex-1 min-w-[200px] px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-md text-sm"
+            />
+            <button
+              type="submit"
+              disabled={workspaceBusy}
+              className="bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm px-4 py-2 rounded-md"
+            >
+              Create Workspace
+            </button>
+          </form>
+
+          {primaryWorkspace && canManageWorkspace && (
+            <div className="pt-2 border-t border-zinc-800 space-y-3">
+              <form onSubmit={renameWorkspace} className="flex flex-wrap gap-2">
+                <input
+                  type="text"
+                  required
+                  value={renameWorkspaceName ?? primaryWorkspace.name}
+                  onChange={(e) => setRenameWorkspaceName(e.target.value)}
+                  placeholder="Workspace name"
+                  className="flex-1 min-w-[200px] px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-md text-sm"
+                />
+                <button
+                  type="submit"
+                  disabled={workspaceBusy}
+                  className="bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-sm px-4 py-2 rounded-md"
+                >
+                  Rename
+                </button>
+              </form>
+
+              {activeRole === "owner" && (
+                <div>
+                  {confirmDeleteWs ? (
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="text-red-300">
+                        Permanently delete &ldquo;{primaryWorkspace.name}&rdquo; and all its meetings?
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void deleteWorkspace()}
+                        disabled={workspaceBusy}
+                        className="px-3 py-1.5 rounded bg-red-600 hover:bg-red-500 text-white"
+                      >
+                        Confirm Delete
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteWs(false)}
+                        className="px-3 py-1.5 rounded bg-zinc-800 text-zinc-300"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={ownedWorkspacesCount <= 1}
+                      onClick={() => setConfirmDeleteWs(true)}
+                      title={
+                        ownedWorkspacesCount <= 1
+                          ? "Cannot delete your only owned workspace"
+                          : "Delete workspace"
+                      }
+                      className="text-xs text-red-400 hover:underline disabled:opacity-40 disabled:no-underline"
+                    >
+                      Delete this workspace
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
         {/* Workspace Team Members */}
         {primaryWorkspace && (
           <div className="border border-zinc-800 bg-zinc-900/50 rounded-xl p-5 space-y-4">
@@ -357,31 +665,33 @@ function SettingsContent() {
                 Owner: {primaryWorkspace.owner.name} ({primaryWorkspace.owner.email})
               </p>
             </div>
-            <form onSubmit={inviteMember} className="flex flex-wrap gap-2">
-              <input
-                type="email"
-                required
-                value={inviteEmail}
-                onChange={(e) => setInviteEmail(e.target.value)}
-                placeholder="teammate@company.com"
-                className="flex-1 min-w-[200px] px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-md text-sm"
-              />
-              <select
-                value={inviteRole}
-                onChange={(e) => setInviteRole(e.target.value as "admin" | "member" | "viewer")}
-                className="px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-md text-sm"
-              >
-                <option value="admin">Admin</option>
-                <option value="member">Member</option>
-                <option value="viewer">Viewer</option>
-              </select>
-              <button
-                type="submit"
-                className="bg-indigo-600 hover:bg-indigo-500 text-white text-sm px-4 py-2 rounded-md"
-              >
-                Add Member
-              </button>
-            </form>
+            {canManageWorkspace && (
+              <form onSubmit={inviteMember} className="flex flex-wrap gap-2">
+                <input
+                  type="email"
+                  required
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder="teammate@company.com"
+                  className="flex-1 min-w-[200px] px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-md text-sm"
+                />
+                <select
+                  value={inviteRole}
+                  onChange={(e) => setInviteRole(e.target.value as "admin" | "member" | "viewer")}
+                  className="px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-md text-sm"
+                >
+                  <option value="admin">Admin</option>
+                  <option value="member">Member</option>
+                  <option value="viewer">Viewer</option>
+                </select>
+                <button
+                  type="submit"
+                  className="bg-indigo-600 hover:bg-indigo-500 text-white text-sm px-4 py-2 rounded-md"
+                >
+                  Invite Member
+                </button>
+              </form>
+            )}
             {primaryWorkspace.members.length > 0 && (
               <div className="space-y-2">
                 {primaryWorkspace.members.map((m) => (
@@ -393,25 +703,54 @@ function SettingsContent() {
                       <span className="font-medium">{m.user.name}</span>{" "}
                       <span className="text-xs text-zinc-500">({m.user.email})</span>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <select
-                        value={m.role}
-                        onChange={(e) =>
-                          void updateMemberRole(m.id, e.target.value as "admin" | "member" | "viewer")
-                        }
-                        className="px-2 py-1 bg-zinc-900 border border-zinc-700 rounded text-xs"
-                      >
-                        <option value="admin">admin</option>
-                        <option value="member">member</option>
-                        <option value="viewer">viewer</option>
-                      </select>
-                      <button
-                        onClick={() => void removeMember(m.id)}
-                        className="text-xs text-red-400 hover:underline"
-                      >
-                        Remove
-                      </button>
+                    {canManageWorkspace ? (
+                      <div className="flex items-center gap-2">
+                        <select
+                          value={m.role}
+                          onChange={(e) =>
+                            void updateMemberRole(m.id, e.target.value as "admin" | "member" | "viewer")
+                          }
+                          className="px-2 py-1 bg-zinc-900 border border-zinc-700 rounded text-xs"
+                        >
+                          <option value="admin">admin</option>
+                          <option value="member">member</option>
+                          <option value="viewer">viewer</option>
+                        </select>
+                        <button
+                          onClick={() => void removeMember(m.id)}
+                          className="text-xs text-red-400 hover:underline"
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ) : (
+                      <span className="text-xs text-zinc-400 capitalize">{m.role}</span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {primaryWorkspace.invites && primaryWorkspace.invites.length > 0 && (
+              <div className="pt-2 border-t border-zinc-800 space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                  Pending Invitations
+                </h3>
+                {primaryWorkspace.invites.map((inv) => (
+                  <div
+                    key={inv.id}
+                    className="flex items-center justify-between gap-2 text-xs bg-zinc-950/60 border border-zinc-800 rounded-lg px-3 py-2"
+                  >
+                    <div>
+                      <span className="text-zinc-200">{inv.email}</span>{" "}
+                      <span className="text-zinc-500 capitalize">({inv.role})</span>
                     </div>
+                    <button
+                      onClick={() => void revokeInvite(inv.id)}
+                      className="text-red-400 hover:underline"
+                    >
+                      Revoke
+                    </button>
                   </div>
                 ))}
               </div>
@@ -429,12 +768,22 @@ function SettingsContent() {
                 : "Connect your Google Calendar to auto-detect upcoming Meet and Zoom calls."}
             </p>
           </div>
-          <button
-            onClick={connectGoogleCalendar}
-            className="bg-zinc-800 hover:bg-zinc-700 text-sm px-4 py-2 rounded-md shrink-0"
-          >
-            {calendarConnected ? "Reconnect" : "Connect Calendar"}
-          </button>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              onClick={connectGoogleCalendar}
+              className="bg-zinc-800 hover:bg-zinc-700 text-sm px-4 py-2 rounded-md"
+            >
+              {calendarConnected ? "Reconnect" : "Connect Calendar"}
+            </button>
+            {calendarConnected && (
+              <button
+                onClick={disconnectGoogleCalendar}
+                className="text-xs text-red-400 hover:underline px-2 py-2"
+              >
+                Disconnect
+              </button>
+            )}
+          </div>
         </div>
 
         {/* Slack */}
@@ -723,21 +1072,68 @@ function SettingsContent() {
             </div>
           )}
         </div>
+        {/* Danger Zone — Delete Account */}
+        <div className="border border-red-900/50 bg-red-950/20 rounded-xl p-5 space-y-3">
+          <div>
+            <h2 className="font-semibold text-red-300">Danger Zone</h2>
+            <p className="text-xs text-zinc-400 mt-1">
+              Permanently delete your account, owned workspaces, meetings, and recordings. This action cannot be undone.
+            </p>
+          </div>
+          {confirmDeleteAccount ? (
+            <form onSubmit={deleteAccount} className="flex flex-wrap items-center gap-2">
+              <input
+                type="password"
+                required
+                value={deletePassword}
+                onChange={(e) => setDeletePassword(e.target.value)}
+                placeholder="Enter your password to confirm"
+                className="flex-1 min-w-[200px] px-3 py-2 bg-zinc-950 border border-red-900/60 rounded-md text-sm"
+              />
+              <button
+                type="submit"
+                disabled={deletingAccount}
+                className="bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white text-sm px-4 py-2 rounded-md"
+              >
+                {deletingAccount ? "Deleting..." : "Confirm Account Deletion"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmDeleteAccount(false);
+                  setDeletePassword("");
+                }}
+                className="bg-zinc-800 hover:bg-zinc-700 text-sm px-3 py-2 rounded-md"
+              >
+                Cancel
+              </button>
+            </form>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmDeleteAccount(true)}
+              className="bg-red-950/80 hover:bg-red-900/80 border border-red-800/60 text-red-300 text-sm px-4 py-2 rounded-md"
+            >
+              Delete Account
+            </button>
+          )}
+        </div>
       </div>
-    </AppShell>
   );
 }
 
 export default function SettingsPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-zinc-950 text-zinc-400 flex items-center justify-center text-sm">
-          Loading settings...
-        </div>
-      }
-    >
-      <SettingsContent />
-    </Suspense>
+    <AppShell>
+      <Suspense
+        fallback={
+          <div className="min-h-screen bg-zinc-950 text-zinc-400 flex items-center justify-center text-sm">
+            Loading settings...
+          </div>
+        }
+      >
+        <SettingsContent />
+      </Suspense>
+    </AppShell>
   );
 }
