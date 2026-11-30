@@ -1,4 +1,21 @@
+import { prisma } from "@nudge/db";
 import { env } from "../lib/env.js";
+
+export interface UsageSummary {
+  plan: string;
+  meetingsUsed: number;
+  meetingsLimit: number;
+  minutesUsed: number;
+  minutesLimit: number;
+}
+
+const DEFAULT_LIMITS = { meetingsLimit: 5, minutesLimit: 120 };
+
+const PLAN_LIMITS: Record<string, { meetingsLimit: number; minutesLimit: number }> = {
+  free: DEFAULT_LIMITS,
+  pro: { meetingsLimit: 100, minutesLimit: 2000 },
+  team: { meetingsLimit: 1000, minutesLimit: 10000 },
+};
 
 export class BillingServiceError extends Error {
   constructor(
@@ -61,6 +78,70 @@ export async function getUserInvoices(userId: string): Promise<unknown> {
   return forwardJson(`${env.BILLING_SERVICE_URL}/invoices/${encodeURIComponent(userId)}`);
 }
 
-export async function getUserUsage(userId: string): Promise<unknown> {
-  return forwardJson(`${env.BILLING_SERVICE_URL}/usage/${encodeURIComponent(userId)}`);
+export async function getUserUsage(userId: string): Promise<UsageSummary> {
+  return forwardJson(`${env.BILLING_SERVICE_URL}/usage/${encodeURIComponent(userId)}`) as Promise<UsageSummary>;
+}
+
+async function computeUsageFromDb(userId: string): Promise<UsageSummary> {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { plan: true },
+  });
+  const plan = user?.plan ?? "free";
+  const limits = PLAN_LIMITS[plan] ?? DEFAULT_LIMITS;
+
+  const meetings = await prisma.meeting.findMany({
+    where: { workspace: { ownerId: userId } },
+    select: { startedAt: true, endedAt: true },
+  });
+
+  let totalSeconds = 0;
+  for (const m of meetings) {
+    if (m.startedAt) {
+      const end = m.endedAt ?? m.startedAt;
+      totalSeconds += Math.max(0, (end.getTime() - m.startedAt.getTime()) / 1000);
+    }
+  }
+
+  return {
+    plan,
+    meetingsUsed: meetings.length,
+    meetingsLimit: limits.meetingsLimit,
+    minutesUsed: Math.floor((totalSeconds / 60) * 10) / 10,
+    minutesLimit: limits.minutesLimit,
+  };
+}
+
+export async function checkUserQuota(
+  userId: string,
+  opts: { requireMeetingSlot?: boolean } = {}
+): Promise<{ allowed: boolean; usage: UsageSummary; reason?: string }> {
+  let usage: UsageSummary;
+  try {
+    usage = await getUserUsage(userId);
+  } catch (err) {
+    if (err instanceof BillingServiceError && err.statusCode === 502) {
+      usage = await computeUsageFromDb(userId);
+    } else {
+      throw err;
+    }
+  }
+
+  if (opts.requireMeetingSlot && usage.meetingsUsed >= usage.meetingsLimit) {
+    return {
+      allowed: false,
+      usage,
+      reason: `Meeting limit reached (${usage.meetingsUsed}/${usage.meetingsLimit}) for your ${usage.plan} plan`,
+    };
+  }
+
+  if (usage.minutesUsed >= usage.minutesLimit) {
+    return {
+      allowed: false,
+      usage,
+      reason: `Monthly minutes limit reached (${usage.minutesUsed}/${usage.minutesLimit}) for your ${usage.plan} plan`,
+    };
+  }
+
+  return { allowed: true, usage };
 }
