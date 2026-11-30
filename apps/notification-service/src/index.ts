@@ -1,11 +1,12 @@
 import { initObservability } from "@nudge/observability";
+import { sendPasswordResetEmail } from "./channels/email.js";
 import { startNatsListener } from "./events/nats.listener.js";
 import { createNotificationQueue } from "./queues/notification.queue.js";
 import { dispatchDigest } from "./services/digest.service.js";
-import type { DigestPayload } from "./types.js";
+import type { DigestPayload, PasswordResetPayload } from "./types.js";
 
-export { dispatchDigest };
-export type { DigestPayload };
+export { dispatchDigest, sendPasswordResetEmail };
+export type { DigestPayload, PasswordResetPayload };
 
 const obs = initObservability({ serviceName: "notification-service" });
 const logger = obs.logger;

@@ -1,12 +1,17 @@
 import { env } from "../config/env.js";
-import type { DigestPayload } from "../types.js";
+import type {
+  ActionItemAssignedPayload,
+  DigestPayload,
+  EmailVerificationPayload,
+  PasswordResetPayload,
+  WorkspaceInvitePayload,
+} from "../types.js";
 
-export async function sendDigestEmail(data: DigestPayload): Promise<boolean> {
-  if (!env.RESEND_API_KEY || !data.recipientEmail) {
+async function sendResendEmail(to: string, subject: string, text: string): Promise<boolean> {
+  if (!env.RESEND_API_KEY || !to) {
     return false;
   }
 
-  const subjectTitle = data.title ? `${data.title} (${data.meetingId})` : data.meetingId;
   const resp = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -15,10 +20,56 @@ export async function sendDigestEmail(data: DigestPayload): Promise<boolean> {
     },
     body: JSON.stringify({
       from: env.EMAIL_FROM,
-      to: [data.recipientEmail],
-      subject: `Meeting Digest (${subjectTitle})`,
-      text: `${data.summary ?? "Your meeting summary is ready."}`,
+      to: [to],
+      subject,
+      text,
     }),
   });
   return resp.ok;
+}
+
+export async function sendDigestEmail(data: DigestPayload): Promise<boolean> {
+  if (!data.recipientEmail) return false;
+  const subjectTitle = data.title ? `${data.title} (${data.meetingId})` : data.meetingId;
+  return sendResendEmail(
+    data.recipientEmail,
+    `Meeting Digest (${subjectTitle})`,
+    `${data.summary ?? "Your meeting summary is ready."}`
+  );
+}
+
+export async function sendPasswordResetEmail(data: PasswordResetPayload): Promise<boolean> {
+  return sendResendEmail(
+    data.email,
+    "Reset your Nudge password",
+    `Use this token to reset your password: ${data.resetToken}\n\nThis token expires at ${data.expiresAt}.`
+  );
+}
+
+export async function sendEmailVerificationEmail(data: EmailVerificationPayload): Promise<boolean> {
+  const verifyUrl = `${env.APP_URL}/verify-email?token=${encodeURIComponent(data.verificationToken)}`;
+  return sendResendEmail(
+    data.email,
+    "Verify your Nudge email address",
+    `Hi ${data.name},\n\nPlease verify your email address by opening:\n${verifyUrl}\n\nThis link expires at ${data.expiresAt}.`
+  );
+}
+
+export async function sendWorkspaceInviteEmail(data: WorkspaceInvitePayload): Promise<boolean> {
+  const signupUrl = `${env.APP_URL}/signup?invite=${encodeURIComponent(data.inviteToken)}&email=${encodeURIComponent(data.email)}`;
+  return sendResendEmail(
+    data.email,
+    `${data.inviterName} invited you to ${data.workspaceName} on Nudge`,
+    `Hi,\n\n${data.inviterName} invited you to join "${data.workspaceName}" as a ${data.role}.\n\nAccept your invitation here:\n${signupUrl}\n\nThis invitation expires at ${data.expiresAt}.`
+  );
+}
+
+export async function sendActionItemAssignedEmail(data: ActionItemAssignedPayload): Promise<boolean> {
+  const meetingUrl = `${env.APP_URL}/meeting/${encodeURIComponent(data.meetingId)}`;
+  const deadlineLine = data.deadline ? `\nDeadline: ${data.deadline}` : "";
+  return sendResendEmail(
+    data.assigneeEmail,
+    `New action item assigned in "${data.meetingTitle}"`,
+    `Hi ${data.assigneeName},\n\n${data.assignedBy} assigned you an action item from "${data.meetingTitle}":\n\n• ${data.task}${deadlineLine}\n\nView meeting: ${meetingUrl}`
+  );
 }

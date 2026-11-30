@@ -4,4 +4,5 @@ export const env = {
   RESEND_API_KEY: process.env.RESEND_API_KEY,
   EMAIL_FROM: process.env.EMAIL_FROM ?? "Nudge <noreply@nudge.ai>",
   SLACK_WEBHOOK_URL: process.env.SLACK_WEBHOOK_URL,
+  APP_URL: process.env.APP_URL ?? "http://localhost:3000",
 };
