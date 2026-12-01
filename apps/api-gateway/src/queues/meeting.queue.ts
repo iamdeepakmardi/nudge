@@ -1,6 +1,7 @@
 import { Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 import type { Logger } from "pino";
+import client from "prom-client";
 import { env } from "../lib/env.js";
 import {
   markMeetingFailed,
@@ -14,9 +15,47 @@ let connection: Redis | null = null;
 let analysisQueue: Queue<AnalyzeJobPayload> | null = null;
 let analysisWorker: Worker<AnalyzeJobPayload> | null = null;
 let queueReady = false;
+let queueMetricsInitialized = false;
 
 export function isMeetingQueueReady(): boolean {
   return queueReady && analysisQueue !== null;
+}
+
+export function getRedisClient(): Redis | null {
+  return queueReady && connection ? connection : null;
+}
+
+export function getAnalysisQueue(): Queue<AnalyzeJobPayload> | null {
+  return queueReady && analysisQueue ? analysisQueue : null;
+}
+
+export function initQueueMetrics(registry: client.Registry): void {
+  if (queueMetricsInitialized) return;
+  queueMetricsInitialized = true;
+
+  new client.Gauge({
+    name: "bull_queue_depth",
+    help: "Number of jobs in BullMQ meeting-analysis queue by state",
+    labelNames: ["state"] as const,
+    registers: [registry],
+    async collect() {
+      const states = ["waiting", "active", "failed", "delayed"] as const;
+      if (!analysisQueue || !queueReady) {
+        for (const state of states) {
+          this.set({ state }, 0);
+        }
+        return;
+      }
+      try {
+        const counts = await analysisQueue.getJobCounts(...states);
+        for (const state of states) {
+          this.set({ state }, counts[state] ?? 0);
+        }
+      } catch {
+        // Ignore transient Redis errors during metrics scrape
+      }
+    },
+  });
 }
 
 export async function initMeetingQueue(logger: Logger): Promise<void> {

@@ -2,6 +2,7 @@ import { Router, type Router as ExpressRouter } from "express";
 import { z } from "zod";
 import { prisma, resolveMeetingAccess } from "@nudge/db";
 import { env } from "../../lib/env.js";
+import { invalidateMeetingDetailCache } from "../../lib/cache.js";
 import { validateBody } from "../../middleware/validate.js";
 import { enqueueMeetingAnalysis } from "../../queues/meeting.queue.js";
 import { markMeetingFailed, runAiAnalysisAndPersist } from "../../services/ai-analysis.service.js";
@@ -91,6 +92,7 @@ router.patch(
       }
     ).catch(() => {});
 
+    await invalidateMeetingDetailCache(access.meetingId);
     res.json({ segment: updated ?? { id: segmentId, meetingId: access.meetingId, text, speaker } });
   }
 );
@@ -276,6 +278,8 @@ router.post("/:id/analyze", async (req, res) => {
       },
     },
   });
+
+  await invalidateMeetingDetailCache(access.meetingId);
 
   let mode: "bullmq" | "async-fallback" = "bullmq";
   const enqueued = await enqueueMeetingAnalysis({ meetingId: access.meetingId, segments });
