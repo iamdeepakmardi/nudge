@@ -75,11 +75,6 @@ export class BotOrchestrator {
       status: session.status,
     });
 
-    // When running in simulated mode and requested, kick off transcription -> AI pipeline
-    if (this.provider.name === "simulated" && input.triggerPipeline !== false) {
-      void this.triggerSimulatedTranscription(input.meetingId);
-    }
-
     return session;
   }
 
@@ -166,40 +161,5 @@ export class BotOrchestrator {
       status: nextStatus,
       ...(event.data?.video_url ? { recordingUrl: event.data.video_url } : {}),
     });
-  }
-
-  private async triggerSimulatedTranscription(meetingId: string) {
-    try {
-      const res = await fetch(`${env.TRANSCRIPTION_SERVICE_URL}/transcribe/demo?meeting_id=${encodeURIComponent(meetingId)}`, {
-        method: "POST",
-      });
-      if (res.ok) {
-        const data = (await res.json()) as { segments?: unknown[] };
-        const segments = Array.isArray(data.segments) ? data.segments : [];
-        const transcript = segments
-          .map((s) => {
-            const seg = s as { speaker?: string; text?: string };
-            return `${seg.speaker ?? "Speaker"}: ${seg.text ?? ""}`;
-          })
-          .join("\n");
-
-        await fetch(`${env.AI_SERVICE_URL}/analyze`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ meeting_id: meetingId, transcript, segments }),
-        });
-
-        await this.repo.updateMeetingBotState(meetingId, {
-          botStatus: "completed",
-        });
-        this.publishStatus({
-          meetingId,
-          botId: `sim_bot_${meetingId.slice(0, 8)}`,
-          status: "completed",
-        });
-      }
-    } catch (err) {
-      this.logger.warn({ err, meetingId }, "Simulated bot transcription pipeline failed");
-    }
   }
 }

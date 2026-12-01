@@ -42,3 +42,43 @@ test("BotOrchestrator joins and leaves with SimulatedBotProvider", async () => {
   const left = await orchestrator.leave("11111111-1111-4111-8111-111111111111");
   assert.equal(left.status, "completed");
 });
+
+test("BotOrchestrator does not invoke /transcribe/demo on join", async () => {
+  const state = new Map();
+  const mockRepo = {
+    async updateMeetingBotState(meetingId, data) {
+      state.set(meetingId, { ...(state.get(meetingId) ?? {}), ...data });
+    },
+    async getMeetingBotState(meetingId) {
+      return state.get(meetingId) ?? null;
+    },
+  };
+
+  const mockNats = { publish() {} };
+  const calledUrls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    calledUrls.push(String(url));
+    return new Response(JSON.stringify({}), { status: 200 });
+  };
+
+  try {
+    const orchestrator = new BotOrchestrator(
+      new SimulatedBotProvider(),
+      mockRepo,
+      pino({ level: "silent" }),
+      () => mockNats
+    );
+
+    await orchestrator.join({
+      meetingId: "22222222-2222-4222-8222-222222222222",
+      meetingUrl: "https://meet.google.com/abc-defg-hij",
+    });
+
+    await new Promise((r) => setTimeout(r, 30));
+    assert.equal(calledUrls.some((u) => u.includes("/transcribe/demo")), false);
+    assert.equal(calledUrls.some((u) => u.includes("/analyze")), false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
