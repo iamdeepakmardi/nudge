@@ -14,7 +14,7 @@ jobs:
 
       - uses: pnpm/action-setup@v4
         with:
-          version: 10
+          version: 12.23.0
 
       - uses: actions/setup-node@v4
         with:
@@ -30,10 +30,36 @@ jobs:
       - name: Build all TypeScript & Next.js packages
         run: pnpm -r build
 
+      - name: Run JS/TS unit tests
+        run: pnpm test
+
       - uses: actions/setup-go@v5
         with:
           go-version: "1.23"
 
-      - name: Build Go billing-service
+      - name: Build & test Go billing-service
         working-directory: apps/billing-service
-        run: go build ./...
+        run: |
+          go build ./...
+          go test -v ./...
+
+  python-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Test transcription-service
+        working-directory: apps/transcription-service
+        run: |
+          pip install -r requirements.txt
+          python -m unittest test_main.py
+
+      - name: Test ai-service
+        working-directory: apps/ai-service
+        run: |
+          pip install -r requirements.txt
+          python -m unittest test_main.py
