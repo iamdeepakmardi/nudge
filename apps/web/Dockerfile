@@ -7,9 +7,11 @@ FROM base AS deps
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY packages/types/package.json ./packages/types/
 COPY packages/db/package.json ./packages/db/
+COPY packages/observability/package.json ./packages/observability/
 COPY apps/web/package.json ./apps/web/
 COPY apps/api-gateway/package.json ./apps/api-gateway/
 COPY apps/streaming-gateway/package.json ./apps/streaming-gateway/
+COPY apps/bot-service/package.json ./apps/bot-service/
 COPY apps/integration-service/package.json ./apps/integration-service/
 COPY apps/notification-service/package.json ./apps/notification-service/
 RUN pnpm install --frozen-lockfile
@@ -19,8 +21,10 @@ COPY packages/types ./packages/types
 COPY apps/web ./apps/web
 ARG NEXT_PUBLIC_API_URL=http://localhost:4000
 ARG NEXT_PUBLIC_WS_URL=ws://localhost:4001
+ARG NEXT_PUBLIC_TRANSCRIPTION_WS_URL=ws://localhost:5001
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_WS_URL=$NEXT_PUBLIC_WS_URL
+ENV NEXT_PUBLIC_TRANSCRIPTION_WS_URL=$NEXT_PUBLIC_TRANSCRIPTION_WS_URL
 RUN pnpm --filter @nudge/types build && pnpm --filter web build
 
 FROM node:22-alpine AS runner
