@@ -5,7 +5,7 @@
   "main": "index.js",
   "scripts": {
     "build": "pnpm -r build",
-    "test": "pnpm --filter @nudge/types test && pnpm --filter api-gateway test && pnpm --filter integration-service test && pnpm --filter notification-service test"
+    "test": "pnpm --filter @nudge/types test && pnpm --filter api-gateway test && pnpm --filter bot-service test && pnpm --filter integration-service test && pnpm --filter notification-service test"
   },
   "keywords": [],
   "author": "",
