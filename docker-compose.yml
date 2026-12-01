@@ -99,8 +99,6 @@ services:
       BILLING_SERVICE_URL: http://billing-service:4002
       BOT_SERVICE_URL: http://bot-service:4003
       DODO_CHECKOUT_URL: ${DODO_CHECKOUT_URL:-}
-      SENTRY_DSN: ${SENTRY_DSN:-}
-      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
     depends_on:
       floci:
         condition: service_healthy
@@ -125,8 +123,6 @@ services:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
       NATS_URL: nats://nats:4222
       JWT_SECRET: ${JWT_SECRET:-nudge-dev-secret-change-in-prod}
-      SENTRY_DSN: ${SENTRY_DSN:-}
-      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
     depends_on:
       nats:
         condition: service_healthy
@@ -142,8 +138,6 @@ services:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
       DODO_WEBHOOK_SECRET: ${DODO_WEBHOOK_SECRET:-}
       DODO_CHECKOUT_URL: ${DODO_CHECKOUT_URL:-}
-      SENTRY_DSN: ${SENTRY_DSN:-}
-      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:4002/health >/dev/null 2>&1 || exit 1"]
       interval: 10s
@@ -174,8 +168,6 @@ services:
       AI_SERVICE_URL: http://ai-service:5002
       BILLING_SERVICE_URL: http://billing-service:4002
       BOT_SERVICE_URL: http://bot-service:4003
-      SENTRY_DSN: ${SENTRY_DSN:-}
-      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
     depends_on:
       nats:
         condition: service_healthy
@@ -196,8 +188,6 @@ services:
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
       NATS_URL: nats://nats:4222
       DATABASE_URL: ${DATABASE_URL:-}
-      SENTRY_DSN: ${SENTRY_DSN:-}
-      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
     depends_on:
       nats:
         condition: service_healthy
@@ -215,8 +205,6 @@ services:
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
       NOTION_API_KEY: ${NOTION_API_KEY:-}
       NOTION_DATABASE_ID: ${NOTION_DATABASE_ID:-}
-      SENTRY_DSN: ${SENTRY_DSN:-}
-      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
     depends_on:
       nats:
         condition: service_healthy
@@ -234,8 +222,6 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-Nudge <noreply@nudge.ai>}
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
-      SENTRY_DSN: ${SENTRY_DSN:-}
-      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
     depends_on:
       nats:
         condition: service_healthy
@@ -257,8 +243,6 @@ services:
       RECALL_WEBHOOK_SECRET: ${RECALL_WEBHOOK_SECRET:-}
       TRANSCRIPTION_SERVICE_URL: http://transcription-service:5001
       AI_SERVICE_URL: http://ai-service:5002
-      SENTRY_DSN: ${SENTRY_DSN:-}
-      SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
     depends_on:
       nats:
         condition: service_healthy

@@ -1,7 +1,7 @@
 {
   "name": "@nudge/observability",
   "version": "1.0.0",
-  "description": "Shared Prometheus metrics, Pino logging, and Sentry error tracking for Nudge services",
+  "description": "Shared Prometheus metrics and Pino logging for Nudge services",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
@@ -9,7 +9,6 @@
   },
   "type": "module",
   "dependencies": {
-    "@sentry/node": "^9.47.2",
     "pino": "^10.4.0",
     "prom-client": "^15.1.3"
   },

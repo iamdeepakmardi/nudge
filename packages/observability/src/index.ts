@@ -1,11 +1,9 @@
 import http, { type IncomingMessage, type ServerResponse } from "node:http";
-import * as Sentry from "@sentry/node";
 import pino, { type Logger } from "pino";
 import client from "prom-client";
 
 export interface ObservabilityOptions {
   serviceName: string;
-  sentryDsn?: string;
   environment?: string;
   collectDefaultMetrics?: boolean;
 }
@@ -28,7 +26,6 @@ export type ExpressNextFunction = (err?: unknown) => void;
 export interface ServiceObservability {
   serviceName: string;
   logger: Logger;
-  sentryEnabled: boolean;
   registry: client.Registry;
   httpDuration: client.Histogram<"method" | "path" | "status">;
   eventsProcessed: client.Counter<"subject" | "status">;
@@ -60,32 +57,13 @@ export interface ServiceObservability {
   ) => http.Server;
 }
 
-let sentryInitialized = false;
-
 export function initObservability(options: ObservabilityOptions): ServiceObservability {
   const {
     serviceName,
-    sentryDsn = process.env.SENTRY_DSN ?? "",
-    environment = process.env.SENTRY_ENVIRONMENT ?? process.env.NODE_ENV ?? "development",
     collectDefaultMetrics = true,
   } = options;
 
   const logger = pino({ name: serviceName });
-
-  let sentryEnabled = sentryInitialized;
-  if (sentryDsn && !sentryInitialized) {
-    Sentry.init({
-      dsn: sentryDsn,
-      environment,
-      tracesSampleRate: 0.1,
-      initialScope: {
-        tags: { service: serviceName },
-      },
-    });
-    sentryInitialized = true;
-    sentryEnabled = true;
-    logger.info({ environment }, "Sentry error tracking initialized");
-  }
 
   const registry = client.register;
   registry.setDefaultLabels({ service: serviceName });
@@ -131,9 +109,6 @@ export function initObservability(options: ObservabilityOptions): ServiceObserva
     const errorType = err instanceof Error ? err.name : "UnknownError";
     errorsTotal.inc({ type: errorType });
     logger.error({ err, ...context }, "captured error");
-    if (sentryEnabled) {
-      Sentry.captureException(err, context ? { extra: context } : undefined);
-    }
   }
 
   function recordEvent(subject: string, status: "ok" | "error"): void {
@@ -218,7 +193,6 @@ export function initObservability(options: ObservabilityOptions): ServiceObserva
   return {
     serviceName,
     logger,
-    sentryEnabled,
     registry,
     httpDuration,
     eventsProcessed,

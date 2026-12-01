@@ -69,7 +69,7 @@ flowchart TD
 - **🧠 Automated Intelligence Pipeline:** LLM extraction for executive summaries, prioritized action items, decisions, and sentiment scores.
 - **🔍 Full-Text Transcript Search:** GIN-indexed PostgreSQL search enabling keyword lookups across historical call logs.
 - **💳 Idempotent Billing Service:** Built with Go and Dodo Payments webhooks for multi-tier subscription handling.
-- **📊 Observability:** Distributed error logging with Sentry and metric instrumentation via Prometheus & Grafana.
+- **📊 Observability:** Structured logging with Pino and metric instrumentation via Prometheus & Grafana.
 
 ---
 

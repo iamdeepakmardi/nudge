@@ -25,7 +25,7 @@ see [NudgeAI-Meeting-Intelligence.md](file;file:///Users/deepakmardi/dev/nudge/N
 | 🔍 **Transcript Search** | Full-text search across all past meetings (GIN index on Postgres) |
 | 📤 **Integrations** | Push summaries to Slack, Notion, HubSpot via webhooks |
 | 📧 **Email Digest** | Auto-email meeting notes to all participants (Resend) |
-| 💳 **Billing** | Dodo Payments subscriptions — Free (3 meetings/mo), Pro ($29/mo), Team ($99/mo) |
+| 💳 **Billing** | Dodo Payments subscriptions — Free (5 meetings), Pro ($19/mo), Team ($49/mo) |
 | 📊 **Analytics** | Speaking time per person, topic frequency, sentiment trend |
 
 ---
@@ -70,7 +70,6 @@ flowchart TD
     end
 
     subgraph Observability["Observability"]
-        SENTRY["Sentry\nError tracking\nAll services"]
         PROM["Prometheus + Grafana\nLatency · Errors · Webhooks"]
     end
 
@@ -93,7 +92,7 @@ flowchart TD
     BOT & TRANSCRIBE & GW --> S3
     TRANSCRIBE --> MONGO
     AI & GW & BILLING --> PG
-    Services --> SENTRY & PROM
+    Services --> PROM
 ```
 
 ---
@@ -108,31 +107,29 @@ flowchart TD
 | HTML/CSS | 2 | Tailwind layouts, responsive meeting page |
 | React | 2 | Meeting dashboard, live transcript component |
 | Next.js | 2, 11 | App router, server components, auth pages |
-| Redux Toolkit | 2 | Global meeting state, participant list slice |
+| TanStack Query | 2 | Server state caching, meeting queries, optimistic updates |
+| React Context | 2 | Workspace & auth client state |
 | Tailwind CSS | 2 | Full dashboard UI |
 | Radix UI / Shadcn | 2 | Dialog, Tooltip, Select, Command palette |
 | Node.js | 4, 5, 8, 10 | Gateway, bot service, notification, integration |
 | Express | 4 | API gateway with middleware chain |
 | REST APIs | 3, 4 | Meeting CRUD, user settings, integrations |
 | **Streaming APIs** | **5** | **WebSocket gateway — live transcript to browser** |
-| Webhooks | 7, 10 | Stripe billing events, Slack/Notion push |
+| Webhooks | 7, 10 | Dodo Payments billing events, Slack/Notion/HubSpot push |
 | Microservices | 4, 5, 6, 7, 8 | 7 independent services |
 | Async Queues | 9 | Bull queue for AI processing jobs |
-| OAuth2 | 11 | Google Calendar login, auto-join meetings |
+| OAuth2 | 11 | Google Calendar OAuth2 PKCE sync |
 | PostgreSQL + Indexing | 3, 12 | GIN full-text search, query tuning, EXPLAIN |
 | MongoDB | 6 | Transcript blob storage, speaker segments |
 | Redis | 9 | Queue backend, session cache, rate limiting |
 | Prisma / Drizzle | 3 | ORM, migrations, relations |
 | Neon / Supabase | 3 | Serverless Postgres connection |
-| AWS S3 | 13 | Audio upload, presigned URLs, transcript export |
-| AWS EC2 | 13 | Self-hosted Python transcription + AI workers |
+| AWS S3 / Floci | 13 | Audio recording storage, local S3 emulation |
 | Docker | 14 | Multi-service Compose, multi-stage Dockerfiles |
-| Cloudflare Workers | 10 | Edge webhook receiver, transcript CDN |
 | Vercel | 2 | Frontend deployment |
-| Sentry | 15 | Error capture across all 7 services |
 | Prometheus | 15 | Latency histograms, queue depth, LLM token cost |
-| GitHub Actions | 16 | Full CI/CD pipeline |
-| Go | 7 | Billing service, Stripe webhook handler |
+| GitHub Actions | 16 | Automated CI pipeline (lint, build, tests) |
+| Go | 7 | Billing service, Dodo Payments webhook handler |
 | Python | 6, 8 | Deepgram streaming, LLM pipeline, NLP |
 
 ---
@@ -153,7 +150,7 @@ nudge/
 │   └── integration-service/     # Node.js webhooks (Phase 10)
 ├── packages/
 │   ├── db/                      # Prisma schema, migrations, RBAC helpers (Phase 3)
-│   ├── observability/           # Shared Pino, Prometheus, Sentry helpers (Phase 15)
+│   ├── observability/           # Shared Pino & Prometheus helpers (Phase 15)
 │   └── types/                   # Shared TypeScript types + Zod (Phase 1)
 ├── infra/
 │   ├── docker-compose.yml       # Local NATS + Redis helper
@@ -187,10 +184,10 @@ nudge/
 
 ---
 
-### ✅ Phase 2 — Next.js Frontend (React + Redux + Shadcn + Tailwind)
+### ✅ Phase 2 — Next.js Frontend (React + TanStack Query + Shadcn + Tailwind)
 **Concept you learn:**
 - Next.js App Router vs Pages Router — why App Router exists and what Server Components give you
-- Redux Toolkit: when you need global state vs TanStack Query for server state
+- TanStack Query + React Context: server/API state caching vs lightweight global workspace context
 - Shadcn/ui: it's not an npm package — it's copy-paste components you own
 
 **Feature you build:**
@@ -271,20 +268,20 @@ nudge/
 
 ---
 
-### ✅ Phase 7 — Go + Stripe Webhooks (Billing Service)
+### ✅ Phase 7 — Go + Dodo Payments Webhooks (Billing Service)
 **Concept you learn:**
 - Go basics: strong typing, goroutines, channels, `error` as a value (not exception)
 - Why Go is used for high-throughput services (compiled, tiny binary, goroutines are cheap)
-- Stripe webhook signature verification — how HMAC-SHA256 prevents replay attacks
+- Dodo Payments webhook signature verification — how Standard Webhooks HMAC-SHA256 prevents replay attacks
 - Idempotency: processing the same webhook twice must produce the same result
 
 **Feature you build:**
-- `billing-service` in Go: Stripe checkout session creation, subscription management
-- Webhook handler: `customer.subscription.created`, `invoice.paid`, `invoice.payment_failed`
-- Idempotency table in Postgres: `stripe_events(event_id, processed_at)`
-- Usage limit enforcement: free tier capped at 3 meetings/month
+- `billing-service` in Go: Dodo Payments checkout URL generation, subscription management
+- Webhook handler (`POST /webhooks/dodo`): subscription lifecycle and payment events
+- Idempotency table in Postgres: `webhook_events(event_id, processed_at)`
+- Usage tracking: Free (5 meetings / 120 mins), Pro ($19/mo), Team ($49/mo)
 
-**Deliverable:** Stripe test mode: pay → webhook fires → subscription record created → user gets Pro features. Duplicate webhook delivery handled safely.
+**Deliverable:** Dodo Payments webhook test: pay → webhook fires → subscription record created → user gets Pro features. Duplicate webhook delivery handled safely.
 
 ---
 
@@ -326,37 +323,35 @@ nudge/
 
 ---
 
-### ✅ Phase 10 — Cloudflare Workers + Integration Service (Webhooks Out)
+### ✅ Phase 10 — Integration Service (Webhooks Out)
 **Concept you learn:**
-- Cloudflare Workers runtime: V8 isolates, not Node.js — what this means for your code
-- Webhook fan-out: how to reliably push to 3rd parties (Slack, Notion, HubSpot) with retries
-- Cloudflare Queues: serverless queue at the edge (no Redis needed at the edge)
+- Webhook fan-out: how to reliably push to 3rd parties (Slack, Notion, HubSpot) using `Promise.allSettled`
+- Per-workspace integration configuration and isolation
 
 **Feature you build:**
-- `Cloudflare Worker`: receives Stripe webhooks at the edge, validates signature, pushes to your billing service via internal API
 - `integration-service` (Node.js): when `ai.complete` fires on NATS, pushes to:
   - **Slack**: formatted summary message with action items
   - **Notion**: creates a new page with full transcript + summary
-  - **Email (SendGrid)**: sends meeting notes to all participants
+  - **HubSpot**: logs meeting engagement notes
+- `notification-service` (Node.js + Resend): sends email digests to participants
 
-**Deliverable:** Finish a test meeting → within 60 seconds: Slack message arrives, Notion page created, email in your inbox.
+**Deliverable:** Finish a test meeting → Slack message arrives, Notion page created, email digest sent.
 
 ---
 
-### ✅ Phase 11 — OAuth2 + NextAuth + Google Calendar
+### ✅ Phase 11 — OAuth2 + Custom JWT Auth + Google Calendar
 **Concept you learn:**
 - OAuth2 PKCE flow step by step: redirect → code → token exchange — what each step prevents
-- Google Calendar API: watching for new events, detecting Zoom/Meet links in calendar invites
-- NextAuth.js session strategy: JWT vs database sessions
-- RBAC: Owner, Admin, Member — middleware-based route protection
+- Google Calendar API: fetching upcoming events, detecting Zoom/Meet links in calendar invites
+- Custom JWT + refresh token auth vs OAuth2 integration tokens
+- RBAC: Owner, Admin, Member, Viewer — middleware-based route protection
 
 **Feature you build:**
-- Google login with NextAuth (OAuth2 + PKCE)
-- Google Calendar sync: on login, fetch upcoming meetings with video links
-- Auto-join: 2 mins before a meeting, bot-service is triggered automatically
+- Email/password JWT + refresh token auth (`api-gateway` + `apps/web`)
+- Google Calendar sync via OAuth2 + PKCE in Settings: fetch upcoming meetings with video links
 - Role-based workspace: invite team members, set permissions
 
-**Deliverable:** Sign in with Google → see your calendar meetings → Nudge automatically joins your next Google Meet. Zero manual setup.
+**Deliverable:** Sign in → connect Google Calendar → see your upcoming calendar meetings with video links in the dashboard.
 
 ---
 
@@ -376,19 +371,16 @@ nudge/
 
 ---
 
-### ✅ Phase 13 — AWS S3 + EC2 (Production Infra)
+### ✅ Phase 13 — AWS S3 / Floci (Object Storage)
 **Concept you learn:**
-- S3: bucket policies, presigned URLs (upload without exposing your AWS keys), lifecycle rules
-- EC2: instance types, security groups, IAM roles (never hardcode credentials)
-- Nginx as reverse proxy: upstream blocks, SSL termination, WebSocket proxying (`proxy_pass` + `Upgrade` header)
+- S3: bucket policies, presigned URLs, lifecycle rules, and local S3 emulation with Floci
+- Streaming audio playback and recording cleanup
 
 **Feature you build:**
-- S3: audio recording upload via presigned URL from browser → stored securely
-- S3: transcript export as PDF/Markdown, downloadable via presigned URL
-- EC2: deploy `transcription-service` and `ai-service` Python workers with PM2
-- Nginx config: proxy all services, WebSocket upgrade for streaming gateway
+- S3 / Floci storage: audio recordings uploaded and stored in `S3_RECORDINGS_BUCKET`
+- Recording playback & deletion endpoints in `api-gateway`
 
-**Deliverable:** Full production deploy on EC2. Audio recorded → uploaded to S3 → transcribed → AI processed → summary in dashboard. All behind Nginx + TLS.
+**Deliverable:** Audio recorded/uploaded → stored in Floci/S3 → played back in the meeting dashboard.
 
 ---
 
@@ -409,15 +401,14 @@ nudge/
 
 ---
 
-### ✅ Phase 15 — Sentry + Prometheus (Observability)
+### ✅ Phase 15 — Prometheus + Grafana (Observability)
 **Concept you learn:**
-- Error tracking vs logging: Sentry captures exceptions with full stack trace + context; logs are for structured events
+- Structured logging (Pino) vs metrics (Prometheus)
 - Prometheus data model: Counter (always goes up), Gauge (can go up/down), Histogram (latency buckets)
 - RED method: Rate, Errors, Duration — the 3 metrics every service needs
 - Grafana: querying PromQL, building dashboards
 
 **Feature you build:**
-- Sentry SDK in all 7 services (Node.js, Python, Go each have their own SDK)
 - Prometheus metrics on every service:
   - `http_request_duration_seconds` histogram
   - `ai_tokens_used_total` counter (tracks your LLM bill)
@@ -425,25 +416,20 @@ nudge/
   - `websocket_connections_active` gauge
 - Grafana dashboard: p50/p95/p99 latency, error rate, queue depth, token cost/hour
 
-**Deliverable:** Grafana dashboard live. Trigger an intentional error → Sentry alert arrives within 5 seconds.
+**Deliverable:** Prometheus scraping all services and Grafana datasource provisioned.
 
 ---
 
-### ✅ Phase 16 — GitHub Actions (CI/CD)
+### ✅ Phase 16 — GitHub Actions (CI)
 **Concept you learn:**
-- Workflow triggers: `push`, `pull_request`, `workflow_dispatch`
-- Matrix builds: test across Node 20 + 22 in one workflow
-- Docker layer caching in Actions: makes builds 10x faster
-- Branch protection: require CI to pass before merge
-- Secrets management: `${{ secrets.STRIPE_KEY }}` never in code
+- Workflow triggers: `push`, `pull_request`
+- Polyglot CI: linting, building, and testing TypeScript, Next.js, Go, and Python in one workflow
+- Secrets management: `${{ secrets.DODO_WEBHOOK_SECRET }}` never in code
 
 **Feature you build:**
-- `ci.yml`: on every PR → ESLint → TypeScript check → unit tests → Docker build
-- `deploy.yml`: on merge to `main` → build Docker images → push to ECR → SSH into EC2 → pull + restart
-- `preview.yml`: every PR gets a Vercel preview URL auto-commented on the PR
-- Status badge in README
+- `ci.yml`: on every push/PR to `main` → `web` ESLint → `pnpm -r build` → JS/TS unit tests → Go build & test → Python unittest suites
 
-**Deliverable:** Open a PR → CI runs in 90 seconds → preview URL posted → merge → EC2 auto-deploys. The whole pipeline runs itself.
+**Deliverable:** Open a PR or push to `main` → CI runs lint, builds, and unit tests across all languages.
 
 ---
 
@@ -470,10 +456,10 @@ nudge/
 By the end, your resume gets entries like:
 
 - *"Engineered real-time WebSocket transcription gateway handling concurrent meeting streams with <500ms end-to-end latency"*
-- *"Built Go billing service with Stripe idempotent webhooks achieving 100% billing accuracy under duplicate delivery"*
-- *"Designed Python LLM pipeline chunking and summarizing meeting transcripts with structured JSON output via GPT-4o"*
+- *"Built Go billing service with Dodo Payments idempotent webhooks achieving 100% billing accuracy under duplicate delivery"*
+- *"Designed Python LLM pipeline chunking and summarizing meeting transcripts with structured JSON output via Groq LLM"*
 - *"Optimized PostgreSQL full-text search with GIN indexes cutting search latency from 800ms to 18ms across 50k meetings"*
-- *"Deployed 7-service architecture on AWS EC2 behind Nginx with Prometheus observability and GitHub Actions CI/CD"*
+- *"Containerized 9-service architecture with Docker Compose, Floci S3, Prometheus + Grafana observability, and GitHub Actions CI"*
 
 ---
 

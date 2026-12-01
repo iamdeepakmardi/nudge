@@ -4,9 +4,7 @@ import (
 	"database/sql"
 	"log"
 	"net/http"
-	"time"
 
-	"github.com/getsentry/sentry-go"
 	_ "github.com/lib/pq"
 	"github.com/nudge/billing-service/internal/config"
 	"github.com/nudge/billing-service/internal/db"
@@ -15,20 +13,6 @@ import (
 
 func main() {
 	cfg := config.Load()
-
-	if cfg.SentryDSN != "" {
-		if err := sentry.Init(sentry.ClientOptions{
-			Dsn:         cfg.SentryDSN,
-			Environment: cfg.SentryEnvironment,
-		}); err != nil {
-			log.Printf("sentry init warning: %v", err)
-		} else {
-			sentry.ConfigureScope(func(scope *sentry.Scope) {
-				scope.SetTag("service", "billing-service")
-			})
-			defer sentry.Flush(2 * time.Second)
-		}
-	}
 
 	var sqlDB *sql.DB
 	if cfg.DatabaseURL != "" {

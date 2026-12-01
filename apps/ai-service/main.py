@@ -3,7 +3,6 @@ from contextlib import asynccontextmanager
 import time
 from fastapi import FastAPI, HTTPException, Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
-import sentry_sdk
 from app.analyzer import answer_meeting_question, compute_participants, fallback_analyze
 from app.config import settings
 from app.events import nats_subscriber_loop
@@ -11,14 +10,6 @@ from app.pipeline import handle_meeting_failure, process_meeting
 from app.schemas import AnalyzeRequest, MeetingAnalysis, QARequest, QAResponse
 
 __all__ = ["app", "compute_participants", "fallback_analyze", "process_meeting"]
-
-if settings.SENTRY_DSN:
-    sentry_sdk.init(
-        dsn=settings.SENTRY_DSN,
-        environment=settings.SENTRY_ENVIRONMENT,
-        traces_sample_rate=0.1,
-    )
-    sentry_sdk.set_tag("service", "ai-service")
 
 HTTP_REQUEST_DURATION = Histogram(
     "http_request_duration_seconds",
@@ -73,8 +64,6 @@ async def analyze_meeting(req: AnalyzeRequest):
         return MeetingAnalysis(**result["analysis"])
     except Exception as exc:
         ERRORS_TOTAL.labels(service="ai-service", type=type(exc).__name__).inc()
-        if settings.SENTRY_DSN:
-            sentry_sdk.capture_exception(exc)
         await handle_meeting_failure(req.meeting_id, str(exc))
         raise HTTPException(status_code=500, detail="AI analysis failed") from exc
 
@@ -86,6 +75,4 @@ async def qa_meeting(req: QARequest):
         return await asyncio.to_thread(answer_meeting_question, req.question, segments)
     except Exception as exc:
         ERRORS_TOTAL.labels(service="ai-service", type=type(exc).__name__).inc()
-        if settings.SENTRY_DSN:
-            sentry_sdk.capture_exception(exc)
         raise HTTPException(status_code=500, detail="Meeting Q&A failed") from exc

@@ -2,7 +2,7 @@
 
 ## 1. Core Concepts
 - **App Router & Server Components (RSC)**: Components are Server Components by default (run on the server, zero client JS). Add `"use client"` only when you need `useState`, `useEffect`, or browser events.
-- **Redux Toolkit vs. TanStack Query**: TanStack Query owns server/API state; Redux Toolkit owns client/global UI state.
+- **TanStack Query & React Context**: TanStack Query owns server/API state and caching; React Context (`WorkspaceProvider`) owns lightweight client workspace state.
 - **Shadcn/ui + Tailwind CSS**: Shadcn copies accessible components into `src/components/ui/` so you own the code.
 
 ## 2. What We Built

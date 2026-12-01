@@ -5,7 +5,6 @@ from deepgram import DeepgramClient
 from motor.motor_asyncio import AsyncIOMotorClient
 from prometheus_client import Counter, Histogram
 from pydantic_settings import BaseSettings, SettingsConfigDict
-import sentry_sdk
 
 logger = logging.getLogger("transcription-service")
 
@@ -27,18 +26,9 @@ class Settings(BaseSettings):
     AWS_SECRET_ACCESS_KEY: str = "test"
     AWS_DEFAULT_REGION: str = "us-east-1"
     S3_RECORDINGS_BUCKET: str = "nudge-recordings"
-    SENTRY_DSN: str = ""
-    SENTRY_ENVIRONMENT: str = "development"
 
 
 settings = Settings()
-if settings.SENTRY_DSN:
-    sentry_sdk.init(
-        dsn=settings.SENTRY_DSN,
-        environment=settings.SENTRY_ENVIRONMENT,
-        traces_sample_rate=0.1,
-    )
-    sentry_sdk.set_tag("service", "transcription-service")
 
 HTTP_REQUEST_DURATION = Histogram(
     "http_request_duration_seconds",
@@ -55,11 +45,6 @@ PERSISTENCE_ERRORS_TOTAL = Counter(
 def capture_backend_error(err_type: str, exc: Exception, **context: Any) -> None:
     PERSISTENCE_ERRORS_TOTAL.labels(service="transcription-service", type=err_type).inc()
     logger.warning("transcription-service error [%s] %s: %s", err_type, context, exc)
-    if settings.SENTRY_DSN:
-        with sentry_sdk.push_scope() as scope:
-            for key, value in context.items():
-                scope.set_extra(key, value)
-            sentry_sdk.capture_exception(exc)
 
 
 has_real_deepgram = bool(
