@@ -1,14 +1,34 @@
 import json
+import re
 from typing import Any, Dict, List
 from openai import OpenAI
+from prometheus_client import Counter
 from app.config import settings
-from app.schemas import ActionItemOut, MeetingAnalysis
+from app.schemas import ActionItemOut, MeetingAnalysis, QACitation, QAResponse
+
+AI_TOKENS_USED = Counter(
+    "ai_tokens_used_total",
+    "Total LLM tokens consumed",
+    ["service", "model", "kind"],
+)
 
 client = (
     OpenAI(api_key=settings.GROQ_API_KEY, base_url="https://api.groq.com/openai/v1")
     if settings.GROQ_API_KEY
     else None
 )
+
+
+def _record_token_usage(resp: Any, model: str) -> None:
+    usage = getattr(resp, "usage", None)
+    if not usage:
+        return
+    prompt_tokens = getattr(usage, "prompt_tokens", 0) or 0
+    completion_tokens = getattr(usage, "completion_tokens", 0) or 0
+    if prompt_tokens:
+        AI_TOKENS_USED.labels(service="ai-service", model=model, kind="prompt").inc(prompt_tokens)
+    if completion_tokens:
+        AI_TOKENS_USED.labels(service="ai-service", model=model, kind="completion").inc(completion_tokens)
 
 
 def chunk_text(text: str, max_chars: int = 6000) -> List[str]:
@@ -67,6 +87,7 @@ def run_llm_analysis(transcript: str) -> MeetingAnalysis:
                 {"role": "user", "content": chunk},
             ],
         )
+        _record_token_usage(resp, settings.GROQ_MODEL)
         chunk_summaries.append(resp.choices[0].message.content or "")
 
     combined = "\n\n".join(chunk_summaries)
@@ -87,5 +108,95 @@ def run_llm_analysis(transcript: str) -> MeetingAnalysis:
             {"role": "user", "content": combined},
         ],
     )
+    _record_token_usage(final, settings.GROQ_MODEL)
     data = json.loads(final.choices[0].message.content or "{}")
     return MeetingAnalysis(**data)
+
+
+def _format_ms(ms: int) -> str:
+    total_sec = max(0, ms // 1000)
+    return f"{total_sec // 60:02d}:{total_sec % 60:02d}"
+
+
+def _fallback_qa(question: str, segments: List[Dict[str, Any]]) -> QAResponse:
+    q_tokens = set(re.findall(r"[a-z0-9]{3,}", question.lower()))
+    scored = []
+    for idx, seg in enumerate(segments):
+        text = str(seg.get("text") or "")
+        s_tokens = set(re.findall(r"[a-z0-9]{3,}", text.lower()))
+        overlap = len(q_tokens & s_tokens)
+        scored.append((overlap, idx, seg))
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    top = [item[2] for item in scored[:3]]
+    citations = [
+        QACitation(
+            speaker=str(s.get("speaker") or "Speaker"),
+            text=str(s.get("text") or ""),
+            startTimeMs=int(s.get("startTimeMs") or 0),
+        )
+        for s in top
+    ]
+    snippets = "; ".join(f'{c.speaker}: "{c.text}"' for c in citations)
+    return QAResponse(
+        answer=f"Based on the transcript: {snippets}",
+        citations=citations,
+    )
+
+
+def answer_meeting_question(question: str, segments: List[Dict[str, Any]]) -> QAResponse:
+    if not segments:
+        return QAResponse(
+            answer="No transcript segments are available for this meeting yet.",
+            citations=[],
+        )
+
+    if not client:
+        return _fallback_qa(question, segments)
+
+    context_lines = [
+        f"[{idx}] [{_format_ms(int(s.get('startTimeMs') or 0))}] {s.get('speaker') or 'Speaker'}: {s.get('text') or ''}"
+        for idx, s in enumerate(segments)
+    ]
+    resp = client.chat.completions.create(
+        model=settings.GROQ_MODEL,
+        response_format={"type": "json_object"},
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    "Answer the user's question using ONLY the provided numbered transcript segments. "
+                    'Return valid JSON with keys: "answer" (string) and "citation_indices" (int[], '
+                    "indices of the supporting segments). If the transcript does not contain the answer, say so."
+                ),
+            },
+            {
+                "role": "user",
+                "content": f"Transcript segments:\n{chr(10).join(context_lines)}\n\nQuestion: {question}",
+            },
+        ],
+    )
+    _record_token_usage(resp, settings.GROQ_MODEL)
+    data = json.loads(resp.choices[0].message.content or "{}")
+    answer = str(data.get("answer") or "Unable to answer from the available transcript.")
+    raw_indices = data.get("citation_indices") or []
+    citations: List[QACitation] = []
+    for raw_idx in raw_indices:
+        if isinstance(raw_idx, int) and 0 <= raw_idx < len(segments):
+            s = segments[raw_idx]
+            citations.append(
+                QACitation(
+                    speaker=str(s.get("speaker") or "Speaker"),
+                    text=str(s.get("text") or ""),
+                    startTimeMs=int(s.get("startTimeMs") or 0),
+                )
+            )
+    if not citations:
+        citations = [
+            QACitation(
+                speaker=str(s.get("speaker") or "Speaker"),
+                text=str(s.get("text") or ""),
+                startTimeMs=int(s.get("startTimeMs") or 0),
+            )
+            for s in segments[:2]
+        ]
+    return QAResponse(answer=answer, citations=citations[:5])

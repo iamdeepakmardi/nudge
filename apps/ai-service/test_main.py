@@ -1,5 +1,7 @@
 import unittest
-from unittest.mock import AsyncMock, patch
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, MagicMock, patch
+from fastapi.testclient import TestClient
 import main as ai_main
 
 
@@ -21,6 +23,48 @@ class AIServiceTests(unittest.TestCase):
         self.assertGreaterEqual(len(result.summary), 1)
         self.assertGreaterEqual(len(result.action_items), 1)
         self.assertEqual(result.action_items[0].owner, "Bob")
+
+    def test_qa_endpoint_fallback_and_citations(self):
+        client = TestClient(ai_main.app)
+        with patch("app.analyzer.client", None):
+            resp = client.post(
+                "/qa",
+                json={
+                    "meeting_id": "m-1",
+                    "question": "Who is shipping the SSO fix?",
+                    "segments": [
+                        {"speaker": "Alice", "text": "Let's review the roadmap.", "startTimeMs": 0},
+                        {"speaker": "Bob", "text": "I will ship the SSO fix by Friday.", "startTimeMs": 5000},
+                    ],
+                },
+            )
+        self.assertEqual(resp.status_code, 200)
+        body = resp.json()
+        self.assertIn("SSO fix", body["answer"])
+        self.assertEqual(body["citations"][0]["speaker"], "Bob")
+
+    def test_token_usage_metric_recorded(self):
+        from app.analyzer import AI_TOKENS_USED, _record_token_usage
+
+        fake_resp = SimpleNamespace(usage=SimpleNamespace(prompt_tokens=12, completion_tokens=8))
+        before_prompt = AI_TOKENS_USED.labels(
+            service="ai-service", model="test-model", kind="prompt"
+        )._value.get()
+        before_comp = AI_TOKENS_USED.labels(
+            service="ai-service", model="test-model", kind="completion"
+        )._value.get()
+
+        _record_token_usage(fake_resp, "test-model")
+
+        after_prompt = AI_TOKENS_USED.labels(
+            service="ai-service", model="test-model", kind="prompt"
+        )._value.get()
+        after_comp = AI_TOKENS_USED.labels(
+            service="ai-service", model="test-model", kind="completion"
+        )._value.get()
+
+        self.assertEqual(after_prompt - before_prompt, 12)
+        self.assertEqual(after_comp - before_comp, 8)
 
 
 class AIServicePipelineTests(unittest.IsolatedAsyncioTestCase):

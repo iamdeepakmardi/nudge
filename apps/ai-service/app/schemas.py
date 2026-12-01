@@ -20,3 +20,27 @@ class AnalyzeRequest(BaseModel):
     meeting_id: str
     transcript: str
     segments: Optional[List[Dict[str, Any]]] = None
+
+
+class QASegmentIn(BaseModel):
+    id: Optional[str] = None
+    speaker: str = "Speaker"
+    text: str
+    startTimeMs: int = 0
+
+
+class QARequest(BaseModel):
+    meeting_id: str
+    question: str
+    segments: List[QASegmentIn]
+
+
+class QACitation(BaseModel):
+    speaker: str
+    text: str
+    startTimeMs: int = 0
+
+
+class QAResponse(BaseModel):
+    answer: str
+    citations: List[QACitation]
