@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import boto3
 from botocore.exceptions import ClientError
 from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
+import httpx
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from pydantic import BaseModel
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -150,6 +151,11 @@ class UpdateSegmentRequest(BaseModel):
 class RenameSpeakerRequest(BaseModel):
     oldSpeaker: str
     newSpeaker: str
+
+
+class TranscribeUrlRequest(BaseModel):
+    meetingId: str
+    recordingUrl: str
 
 
 def sync_segments_to_postgres_sync(
@@ -315,6 +321,113 @@ async def rename_speaker(meeting_id: str, req: RenameSpeakerRequest):
     return {"updated": True, "oldSpeaker": req.oldSpeaker, "newSpeaker": req.newSpeaker}
 
 
+def _extract_segments_from_deepgram(meeting_id: str, response: Any) -> List[Dict[str, Any]]:
+    results = getattr(response, "results", None)
+    utterances = (getattr(results, "utterances", None) if results else None) or []
+    if utterances:
+        return [
+            {
+                "id": str(uuid.uuid4()),
+                "meetingId": meeting_id,
+                "speaker": f"Speaker {getattr(u, 'speaker', 0) or 0}",
+                "text": u.transcript,
+                "startTimeMs": int(u.start * 1000),
+                "endTimeMs": int(u.end * 1000),
+                "confidence": float(getattr(u, "confidence", 0.95) or 0.95),
+                "isFinal": True,
+            }
+            for u in utterances
+            if getattr(u, "transcript", "").strip()
+        ]
+
+    channels = (getattr(results, "channels", None) if results else None) or []
+    if channels:
+        alts = getattr(channels[0], "alternatives", None) or []
+        if alts:
+            alt = alts[0]
+            transcript_text = (getattr(alt, "transcript", None) or "").strip()
+            if transcript_text:
+                words = getattr(alt, "words", None) or []
+                start_ms = int(float(getattr(words[0], "start", 0) or 0) * 1000) if words else 0
+                end_ms = int(float(getattr(words[-1], "end", 1) or 1) * 1000) if words else 1000
+                return [
+                    {
+                        "id": str(uuid.uuid4()),
+                        "meetingId": meeting_id,
+                        "speaker": f"Speaker {getattr(words[0], 'speaker', 0) or 0}" if words else "Speaker 0",
+                        "text": transcript_text,
+                        "startTimeMs": start_ms,
+                        "endTimeMs": max(start_ms + 100, end_ms),
+                        "confidence": float(getattr(alt, "confidence", 0.95) or 0.95),
+                        "isFinal": True,
+                    }
+                ]
+    return []
+
+
+def _infer_media_ext(url: str, content_type: str) -> str:
+    clean_ct = content_type.split(";", 1)[0].strip().lower()
+    ct_map = {
+        "video/mp4": "mp4",
+        "audio/mp4": "mp4",
+        "audio/webm": "webm",
+        "video/webm": "webm",
+        "audio/mpeg": "mp3",
+        "audio/wav": "wav",
+        "audio/x-wav": "wav",
+        "audio/ogg": "ogg",
+    }
+    if clean_ct in ct_map:
+        return ct_map[clean_ct]
+    path_part = url.split("?", 1)[0].rsplit("/", 1)[-1]
+    if "." in path_part:
+        return path_part.rsplit(".", 1)[-1].lower()
+    return "mp4"
+
+
+async def _transcribe_audio_bytes(
+    meeting_id: str,
+    audio_bytes: bytes,
+    content_type: str,
+    ext: str,
+) -> Dict[str, Any]:
+    if not dg_client:
+        raise HTTPException(
+            status_code=503,
+            detail="DEEPGRAM_API_KEY is not configured. Real transcription requires a valid Deepgram API key.",
+        )
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Audio payload is empty.")
+
+    uploaded = await asyncio.to_thread(
+        s3_storage.upload_audio_sync, meeting_id, audio_bytes, content_type, ext
+    )
+    recording_key, recording_url = uploaded if uploaded else (None, None)
+
+    response = await asyncio.to_thread(
+        dg_client.listen.v1.media.transcribe_file,
+        request=audio_bytes,
+        model="nova-2",
+        smart_format=True,
+        diarize=True,
+        utterances=True,
+    )
+    segments = _extract_segments_from_deepgram(meeting_id, response)
+
+    await save_and_publish_segments(
+        meeting_id,
+        segments,
+        recording_key=recording_key,
+        recording_url=recording_url,
+    )
+    return {
+        "meetingId": meeting_id,
+        "segmentsCount": len(segments),
+        "segments": segments,
+        "recordingUrl": recording_url,
+    }
+
+
 @app.post("/transcribe/file")
 async def transcribe_file(
     meeting_id: str = Query(...),
@@ -332,45 +445,29 @@ async def transcribe_file(
 
     content_type = file.content_type or "audio/webm"
     ext = (file.filename or "recording.webm").rsplit(".", 1)[-1] if "." in (file.filename or "") else "webm"
+    return await _transcribe_audio_bytes(meeting_id, audio_bytes, content_type, ext)
 
-    uploaded = await asyncio.to_thread(
-        s3_storage.upload_audio_sync, meeting_id, audio_bytes, content_type, ext
-    )
-    recording_key, recording_url = uploaded if uploaded else (None, None)
 
-    response = dg_client.listen.v1.media.transcribe_file(
-        request=audio_bytes,
-        model="nova-2",
-        smart_format=True,
-        diarize=True,
-    )
-    utterances = response.results.utterances or []
-    segments = [
-        {
-            "id": str(uuid.uuid4()),
-            "meetingId": meeting_id,
-            "speaker": f"Speaker {u.speaker}",
-            "text": u.transcript,
-            "startTimeMs": int(u.start * 1000),
-            "endTimeMs": int(u.end * 1000),
-            "confidence": float(u.confidence),
-            "isFinal": True,
-        }
-        for u in utterances
-    ]
+@app.post("/transcribe/url")
+async def transcribe_url(req: TranscribeUrlRequest):
+    if not dg_client:
+        raise HTTPException(
+            status_code=503,
+            detail="DEEPGRAM_API_KEY is not configured. Real transcription requires a valid Deepgram API key.",
+        )
 
-    await save_and_publish_segments(
-        meeting_id,
-        segments,
-        recording_key=recording_key,
-        recording_url=recording_url,
-    )
-    return {
-        "meetingId": meeting_id,
-        "segmentsCount": len(segments),
-        "segments": segments,
-        "recordingUrl": recording_url,
-    }
+    async with httpx.AsyncClient(timeout=120.0, follow_redirects=True) as client:
+        resp = await client.get(req.recordingUrl)
+        if resp.status_code >= 400:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Failed to download recording ({resp.status_code})",
+            )
+        audio_bytes = resp.content
+        content_type = resp.headers.get("content-type", "video/mp4").split(";", 1)[0].strip()
+
+    ext = _infer_media_ext(req.recordingUrl, content_type)
+    return await _transcribe_audio_bytes(req.meetingId, audio_bytes, content_type, ext)
 
 
 def _b64url_decode(segment: str) -> bytes:

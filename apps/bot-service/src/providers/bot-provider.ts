@@ -44,7 +44,6 @@ export class RecallAiBotProvider implements BotProvider {
         meeting_url: input.meetingUrl,
         bot_name: input.botName,
         metadata: { meetingId: input.meetingId },
-        transcription_options: { provider: "deepgram" },
       }),
     });
 
@@ -90,8 +89,9 @@ export class RecallAiBotProvider implements BotProvider {
     }
     const data = (await res.json()) as {
       id: string;
-      meeting_url?: string;
+      meeting_url?: string | Record<string, unknown>;
       video_url?: string;
+      recordings?: Array<{ media_shortcuts?: { video_mixed?: { data?: { download_url?: string } } } }>;
       status_changes?: Array<{ code: string }>;
     };
     const latestCode = data.status_changes?.at(-1)?.code ?? "joining";
@@ -104,13 +104,15 @@ export class RecallAiBotProvider implements BotProvider {
       done: "completed",
       fatal: "failed",
     };
+    const recordingUrl =
+      data.recordings?.[0]?.media_shortcuts?.video_mixed?.data?.download_url ?? data.video_url;
     return {
       botId: data.id,
       meetingId,
-      meetingUrl: data.meeting_url ?? "",
+      meetingUrl: typeof data.meeting_url === "string" ? data.meeting_url : "",
       status: statusMap[latestCode] ?? "in_call",
       provider: "recall",
-      recordingUrl: data.video_url,
+      recordingUrl,
     };
   }
 }

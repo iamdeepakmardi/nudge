@@ -51,6 +51,8 @@ export class PrismaBotRepository implements BotRepository {
 
 export class BotOrchestrator {
   private readonly sc = StringCodec();
+  private readonly pollTimers = new Map<string, NodeJS.Timeout>();
+  private readonly triggeredTranscriptions = new Set<string>();
 
   constructor(
     private readonly provider: BotProvider,
@@ -65,7 +67,68 @@ export class BotOrchestrator {
     nc.publish("bot.status", this.sc.encode(JSON.stringify(payload)));
   }
 
+  private stopPolling(meetingId: string) {
+    const timer = this.pollTimers.get(meetingId);
+    if (timer) {
+      clearInterval(timer);
+      this.pollTimers.delete(meetingId);
+    }
+  }
+
+  private startPolling(meetingId: string) {
+    if (this.provider.name !== "recall" || this.pollTimers.has(meetingId)) return;
+    let checks = 0;
+    const maxChecks = 2880; // ~4 hours at 5s interval
+    const timer = setInterval(() => {
+      checks += 1;
+      if (checks > maxChecks) {
+        this.stopPolling(meetingId);
+        return;
+      }
+      void this.status(meetingId)
+        .then((session) => {
+          if (session.status === "completed" || session.status === "failed") {
+            this.stopPolling(meetingId);
+          }
+        })
+        .catch((err) => {
+          this.logger.warn({ err, meetingId }, "background Recall status poll failed");
+        });
+    }, 5000);
+    timer.unref?.();
+    this.pollTimers.set(meetingId, timer);
+  }
+
+  private async triggerTranscription(meetingId: string, recordingUrl: string): Promise<void> {
+    if (!recordingUrl || this.triggeredTranscriptions.has(meetingId)) return;
+    this.triggeredTranscriptions.add(meetingId);
+    try {
+      await this.repo.updateMeetingBotState(meetingId, {
+        botStatus: "completed",
+        status: "processing",
+      });
+      const resp = await fetch(`${env.TRANSCRIPTION_SERVICE_URL}/transcribe/url`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ meetingId, recordingUrl }),
+      });
+      if (!resp.ok) {
+        const errText = await resp.text().catch(() => "");
+        this.triggeredTranscriptions.delete(meetingId);
+        this.logger.warn({ meetingId, status: resp.status, errText }, "transcription /transcribe/url failed");
+        await this.repo.updateMeetingBotState(meetingId, {
+          botStatus: "completed",
+          status: "failed",
+        });
+      }
+    } catch (err) {
+      this.triggeredTranscriptions.delete(meetingId);
+      this.logger.warn({ err, meetingId }, "failed calling transcription-service for Recall recording");
+    }
+  }
+
   async join(input: { meetingId: string; meetingUrl: string; botName?: string; triggerPipeline?: boolean }): Promise<BotSessionInfo> {
+    this.triggeredTranscriptions.delete(input.meetingId);
     const session = await this.provider.joinMeeting({
       meetingId: input.meetingId,
       meetingUrl: input.meetingUrl,
@@ -83,6 +146,10 @@ export class BotOrchestrator {
       botId: session.botId,
       status: session.status,
     });
+
+    if (session.status !== "completed" && session.status !== "failed") {
+      this.startPolling(input.meetingId);
+    }
 
     return session;
   }
@@ -125,9 +192,11 @@ export class BotOrchestrator {
     }
 
     const session = await this.provider.getStatus(current.botId, meetingId);
-    if (session.status !== current.botStatus) {
+    if (session.status !== current.botStatus || (session.recordingUrl && session.recordingUrl !== current.recordingUrl)) {
       await this.repo.updateMeetingBotState(meetingId, {
         botStatus: session.status,
+        ...(session.status === "recording" ? { status: "recording" } : {}),
+        ...(session.status === "failed" ? { status: "failed" } : {}),
         ...(session.recordingUrl ? { recordingUrl: session.recordingUrl } : {}),
       });
       this.publishStatus({
@@ -136,6 +205,12 @@ export class BotOrchestrator {
         status: session.status,
         ...(session.recordingUrl ? { recordingUrl: session.recordingUrl } : {}),
       });
+    }
+    if (session.status === "completed" && session.recordingUrl) {
+      this.stopPolling(meetingId);
+      void this.triggerTranscription(meetingId, session.recordingUrl);
+    } else if (session.status === "failed") {
+      this.stopPolling(meetingId);
     }
     return session;
   }
@@ -148,6 +223,7 @@ export class BotOrchestrator {
       data?: { code?: string };
       meeting_metadata?: { meetingId?: string };
       video_url?: string;
+      recording?: { media_shortcuts?: { video_mixed?: { data?: { download_url?: string } } } };
     };
   }) {
     const botId = event.data?.bot?.id ?? event.data?.bot_id;
@@ -171,19 +247,39 @@ export class BotOrchestrator {
     };
     const nextStatus = statusMap[code] ?? "in_call";
 
+    let recordingUrl =
+      event.data?.recording?.media_shortcuts?.video_mixed?.data?.download_url ??
+      event.data?.video_url;
+
+    if (nextStatus === "completed" && !recordingUrl && this.provider.name === "recall") {
+      try {
+        const fetched = await this.provider.getStatus(botId, meetingId);
+        recordingUrl = fetched.recordingUrl;
+      } catch (err) {
+        this.logger.warn({ err, meetingId, botId }, "failed fetching Recall recordingUrl after webhook");
+      }
+    }
+
     await this.repo.updateMeetingBotState(meetingId, {
       botId,
       botStatus: nextStatus,
       ...(nextStatus === "recording" ? { status: "recording" } : {}),
       ...(nextStatus === "failed" ? { status: "failed" } : {}),
-      ...(event.data?.video_url ? { recordingUrl: event.data.video_url } : {}),
+      ...(recordingUrl ? { recordingUrl } : {}),
     });
 
     this.publishStatus({
       meetingId,
       botId,
       status: nextStatus,
-      ...(event.data?.video_url ? { recordingUrl: event.data.video_url } : {}),
+      ...(recordingUrl ? { recordingUrl } : {}),
     });
+
+    if (nextStatus === "completed" && recordingUrl) {
+      this.stopPolling(meetingId);
+      void this.triggerTranscription(meetingId, recordingUrl);
+    } else if (nextStatus === "failed") {
+      this.stopPolling(meetingId);
+    }
   }
 }

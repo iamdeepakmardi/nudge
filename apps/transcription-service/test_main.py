@@ -42,6 +42,40 @@ class TranscriptionServiceTests(unittest.IsolatedAsyncioTestCase):
                 await ts_main.transcribe_file(meeting_id="m-1", file=upload)
             self.assertEqual(ctx.exception.status_code, 503)
 
+    async def test_transcribe_url_requires_real_deepgram(self):
+        from fastapi import HTTPException
+
+        with patch.object(ts_main, "dg_client", None):
+            with self.assertRaises(HTTPException) as ctx:
+                await ts_main.transcribe_url(
+                    ts_main.TranscribeUrlRequest(
+                        meetingId="m-1",
+                        recordingUrl="https://example.com/video.mp4",
+                    )
+                )
+            self.assertEqual(ctx.exception.status_code, 503)
+
+    def test_extract_segments_falls_back_to_channel_transcript(self):
+        class FakeAlt:
+            transcript = "Tomorrow task is to complete the NAZ application"
+            confidence = 0.97
+            words = []
+
+        class FakeChannel:
+            alternatives = [FakeAlt()]
+
+        class FakeResults:
+            utterances = []
+            channels = [FakeChannel()]
+
+        class FakeResponse:
+            results = FakeResults()
+
+        segs = ts_main._extract_segments_from_deepgram("m-1", FakeResponse())
+        self.assertEqual(len(segs), 1)
+        self.assertEqual(segs[0]["text"], "Tomorrow task is to complete the NAZ application")
+        self.assertEqual(segs[0]["speaker"], "Speaker 0")
+
 
 if __name__ == "__main__":
     unittest.main()

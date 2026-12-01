@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import test from "node:test";
 import pino from "pino";
-import { SimulatedBotProvider } from "../dist/providers/bot-provider.js";
+import { RecallAiBotProvider, SimulatedBotProvider } from "../dist/providers/bot-provider.js";
 import { BotOrchestrator } from "../dist/services/bot-orchestrator.js";
 import { verifyRecallWebhookSignature } from "../dist/services/recall-webhook.js";
 
@@ -148,4 +148,80 @@ test("BotOrchestrator.handleRecallWebhook updates state for Recall v1 bot payloa
 
   assert.equal(state.get("33333333-3333-4333-8333-333333333333").botStatus, "recording");
   assert.equal(published[0].data.status, "recording");
+});
+
+test("RecallAiBotProvider.joinMeeting omits disallowed transcription_options", async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedBody = null;
+  let capturedUrl = "";
+  globalThis.fetch = async (url, init) => {
+    capturedUrl = String(url);
+    capturedBody = JSON.parse(String(init?.body ?? "{}"));
+    return new Response(JSON.stringify({ id: "bot_123" }), { status: 201 });
+  };
+
+  try {
+    const provider = new RecallAiBotProvider("test_key", "ap-northeast-1");
+    const session = await provider.joinMeeting({
+      meetingId: "44444444-4444-4444-8444-444444444444",
+      meetingUrl: "https://meet.google.com/abc-defg-hij",
+      botName: "Nudge Notetaker",
+    });
+
+    assert.equal(capturedUrl, "https://ap-northeast-1.recall.ai/api/v1/bot/");
+    assert.equal("transcription_options" in capturedBody, false);
+    assert.equal(capturedBody.meeting_url, "https://meet.google.com/abc-defg-hij");
+    assert.equal(session.botId, "bot_123");
+    assert.equal(session.status, "joining");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("BotOrchestrator triggers transcription-service when Recall webhook completes with recordingUrl", async () => {
+  const state = new Map();
+  const mockRepo = {
+    async updateMeetingBotState(meetingId, data) {
+      state.set(meetingId, { ...(state.get(meetingId) ?? {}), ...data });
+    },
+    async getMeetingBotState(meetingId) {
+      return state.get(meetingId) ?? null;
+    },
+  };
+
+  const calls = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), body: JSON.parse(String(init?.body ?? "{}")) });
+    return new Response(JSON.stringify({ segmentsCount: 1 }), { status: 200 });
+  };
+
+  try {
+    const orchestrator = new BotOrchestrator(
+      new SimulatedBotProvider(),
+      mockRepo,
+      pino({ level: "silent" }),
+      () => ({ publish() {} })
+    );
+
+    await orchestrator.handleRecallWebhook({
+      event: "bot.done",
+      data: {
+        bot: {
+          id: "recall_bot_99",
+          metadata: { meetingId: "55555555-5555-4555-8555-555555555555" },
+        },
+        data: { code: "done" },
+        video_url: "https://example.com/recall/video.mp4",
+      },
+    });
+
+    await new Promise((r) => setTimeout(r, 30));
+    const txCall = calls.find((c) => c.url.endsWith("/transcribe/url"));
+    assert.ok(txCall);
+    assert.equal(txCall.body.meetingId, "55555555-5555-4555-8555-555555555555");
+    assert.equal(txCall.body.recordingUrl, "https://example.com/recall/video.mp4");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
