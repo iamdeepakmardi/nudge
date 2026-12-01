@@ -99,4 +99,10 @@ export const meetingsApi = {
 
   exportTranscriptBlob: (meetingId: string, format: "txt" | "json" | "srt" | "vtt") =>
     api.blob(`/api/meetings/${meetingId}/transcript/export?format=${format}`),
+
+  askQuestion: (meetingId: string, question: string) =>
+    api.post<{
+      answer: string;
+      citations: Array<{ speaker: string; text: string; startTimeMs: number }>;
+    }>(`/api/meetings/${meetingId}/qa`, { question }),
 };

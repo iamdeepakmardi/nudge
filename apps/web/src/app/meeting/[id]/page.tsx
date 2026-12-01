@@ -8,6 +8,7 @@ import { AppShell } from "@/components/app-shell";
 import { useWorkspace } from "@/components/workspace-context";
 import { ActionItemsPanel } from "@/components/meeting/action-items-panel";
 import { MeetingHeader } from "@/components/meeting/meeting-header";
+import { MeetingQACard } from "@/components/meeting/meeting-qa-card";
 import { ParticipantsPanel } from "@/components/meeting/participants-panel";
 import { TranscriptPanel } from "@/components/meeting/transcript-panel";
 import { queryKeys } from "@/hooks/query-keys";
@@ -249,6 +250,13 @@ function MeetingDetailContent() {
                 actionItems={meeting.actionItems}
                 workspacePeople={workspacePeople}
                 canEdit={canEdit}
+              />
+
+              <MeetingQACard
+                meetingId={id}
+                hasSegments={segments.length > 0}
+                hasAudio={Boolean(audioObjectUrl)}
+                onSeekToMs={seekToMs}
               />
 
               <TranscriptPanel

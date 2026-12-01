@@ -1,6 +1,12 @@
 import { Router, type Router as ExpressRouter } from "express";
 import { z } from "zod";
 import { prisma, resolveMeetingAccess, resolveWorkspaceAccess } from "@nudge/db";
+import {
+  getCachedMeetingDetail,
+  invalidateMeetingDetailCache,
+  setCachedMeetingDetail,
+} from "../../lib/cache.js";
+import { env } from "../../lib/env.js";
 import { validateBody } from "../../middleware/validate.js";
 import { checkUserQuota } from "../../services/billing.service.js";
 import { storageAdapter } from "../../services/storage.service.js";
@@ -17,6 +23,10 @@ const UpdateMeetingSchema = z.object({
   title: z.string().min(1).optional(),
   meetingUrl: z.url().optional(),
   status: z.enum(["scheduled", "recording", "processing", "completed", "failed"]).optional(),
+});
+
+const MeetingQASchema = z.object({
+  question: z.string().trim().min(2, "Question is required").max(1000),
 });
 
 // GET /api/meetings?q=...&status=...&workspaceId=...&page=1&limit=12
@@ -153,6 +163,12 @@ router.get("/:id", async (req, res) => {
     return;
   }
 
+  const cached = await getCachedMeetingDetail<Record<string, unknown>>(access.meetingId);
+  if (cached) {
+    res.json({ meeting: cached, role: access.role });
+    return;
+  }
+
   const meeting = await prisma.meeting.findUnique({
     where: { id: access.meetingId },
     include: {
@@ -163,6 +179,10 @@ router.get("/:id", async (req, res) => {
       },
     },
   });
+
+  if (meeting?.status === "completed") {
+    await setCachedMeetingDetail(access.meetingId, meeting);
+  }
 
   res.json({ meeting, role: access.role });
 });
@@ -195,6 +215,7 @@ router.patch("/:id", validateBody(UpdateMeetingSchema), async (req, res) => {
     },
   });
 
+  await invalidateMeetingDetailCache(access.meetingId);
   res.json({ meeting });
 });
 
@@ -215,6 +236,7 @@ router.delete("/:id", async (req, res) => {
   });
 
   await prisma.meeting.delete({ where: { id: access.meetingId } });
+  await invalidateMeetingDetailCache(access.meetingId);
 
   if (existing?.recordingKey) {
     await storageAdapter.deleteObject(existing.recordingKey).catch(() => {});
@@ -248,6 +270,60 @@ router.post("/", validateBody(CreateMeetingSchema), async (req, res) => {
   });
 
   res.status(201).json({ meeting });
+});
+
+// POST /api/meetings/:id/qa
+router.post("/:id/qa", validateBody(MeetingQASchema), async (req, res) => {
+  const access = await resolveMeetingAccess(req.user!.sub, String(req.params.id), "viewer");
+  if (!access) {
+    res.status(404).json({ error: "Meeting not found" });
+    return;
+  }
+
+  const { question } = req.body as z.infer<typeof MeetingQASchema>;
+
+  const ranked = await prisma.$queryRaw<
+    Array<{ id: string; speaker: string; text: string; startTimeMs: number }>
+  >`
+    SELECT id, speaker, text, "startTimeMs"
+    FROM "TranscriptSegment"
+    WHERE "meetingId" = ${access.meetingId}
+      AND to_tsvector('english', text) @@ plainto_tsquery('english', ${question})
+    ORDER BY ts_rank(to_tsvector('english', text), plainto_tsquery('english', ${question})) DESC, "startTimeMs" ASC
+    LIMIT 15
+  `;
+
+  const segments =
+    ranked.length > 0
+      ? ranked
+      : await prisma.transcriptSegment.findMany({
+          where: { meetingId: access.meetingId },
+          select: { id: true, speaker: true, text: true, startTimeMs: true },
+          orderBy: { startTimeMs: "asc" },
+          take: 20,
+        });
+
+  const aiResp = await fetch(`${env.AI_SERVICE_URL}/qa`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      meeting_id: access.meetingId,
+      question,
+      segments,
+    }),
+  });
+
+  if (!aiResp.ok) {
+    res.status(502).json({ error: "AI Q&A service unavailable" });
+    return;
+  }
+
+  const data = (await aiResp.json()) as {
+    answer: string;
+    citations: Array<{ speaker: string; text: string; startTimeMs: number }>;
+  };
+
+  res.json(data);
 });
 
 export default router;
