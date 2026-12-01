@@ -3,31 +3,18 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
-import { useWorkspace, type WorkspaceRole } from "@/components/workspace-context";
+import { CalendarEventsCard } from "@/components/dashboard/calendar-events-card";
+import { DeleteMeetingModal } from "@/components/dashboard/delete-meeting-modal";
+import { MeetingsList } from "@/components/dashboard/meetings-list";
+import {
+  CalendarEvent,
+  DashboardMeeting,
+  STATUSES,
+  SearchMatch,
+} from "@/components/dashboard/types";
+import { useWorkspace } from "@/components/workspace-context";
 import { apiFetch } from "@/lib/api";
-import type { Meeting } from "@nudge/types";
-import { Calendar, Search, Video, Plus, Pencil, Trash2, Check, X, ArrowUpRight } from "lucide-react";
-
-const STATUSES = ["all", "completed", "recording", "processing", "scheduled", "failed"] as const;
-
-type DashboardMeeting = Meeting & { userRole?: WorkspaceRole };
-
-interface CalendarEvent {
-  id: string;
-  summary?: string;
-  meetingUrl?: string | null;
-  start?: { dateTime?: string; date?: string };
-}
-
-interface SearchMatch {
-  id: string;
-  title: string;
-  meetingUrl: string;
-  status: string;
-  createdAt: string;
-  sentimentLabel?: string | null;
-  matchedSnippet?: string | null;
-}
+import { Plus, Search } from "lucide-react";
 
 function DashboardContent() {
   const { workspaces, activeWorkspaceId } = useWorkspace();
@@ -42,8 +29,6 @@ function DashboardContent() {
   const [title, setTitle] = useState("");
   const [meetingUrl, setMeetingUrl] = useState("");
   const [creating, setCreating] = useState(false);
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editingTitle, setEditingTitle] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<DashboardMeeting | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -120,19 +105,6 @@ function DashboardContent() {
     await createMeeting(title, meetingUrl);
   }
 
-  async function saveRename(meetingId: string) {
-    if (!editingTitle.trim()) return;
-    const res = await apiFetch(`/api/meetings/${meetingId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: editingTitle.trim() }),
-    });
-    if (res.ok) {
-      setEditingId(null);
-      await loadMeetings(query, statusFilter, workspaceFilter, page);
-    }
-  }
-
   async function deleteMeeting(meetingId: string) {
     setDeleting(true);
     try {
@@ -155,7 +127,6 @@ function DashboardContent() {
         </div>
       </div>
 
-      {/* Create Meeting */}
       <form
         onSubmit={handleCreate}
         className="border border-stone-200 bg-white rounded-2xl p-4 mb-6 shadow-xs grid sm:grid-cols-3 gap-3"
@@ -186,42 +157,8 @@ function DashboardContent() {
         </button>
       </form>
 
-      {/* Upcoming Calendar Events */}
-      {calendarEvents.length > 0 && (
-        <div className="border border-stone-200 bg-white rounded-2xl p-5 mb-6 shadow-xs">
-          <div className="flex items-center gap-2 text-sm font-semibold text-stone-900 mb-3">
-            <span className="h-7 w-7 rounded-lg bg-orange-50 border border-orange-200 flex items-center justify-center">
-              <Calendar className="h-3.5 w-3.5 text-orange-600" />
-            </span>
-            <span>Upcoming Google Calendar Meetings</span>
-          </div>
-          <div className="space-y-2">
-            {calendarEvents.slice(0, 5).map((ev) => (
-              <div
-                key={ev.id}
-                className="flex items-center justify-between gap-3 bg-stone-50/80 border border-stone-200/80 rounded-xl px-3.5 py-2.5 text-sm"
-              >
-                <div className="min-w-0">
-                  <p className="font-medium text-stone-900 truncate">{ev.summary ?? "Untitled event"}</p>
-                  <p className="text-xs text-stone-500">
-                    {ev.start?.dateTime ? new Date(ev.start.dateTime).toLocaleString() : ev.start?.date}
-                  </p>
-                </div>
-                {ev.meetingUrl && (
-                  <button
-                    onClick={() => createMeeting(ev.summary ?? "Calendar Meeting", ev.meetingUrl!)}
-                    className="shrink-0 text-xs font-medium bg-white hover:bg-orange-50 text-stone-700 hover:text-orange-700 border border-stone-200 hover:border-orange-200 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
-                  >
-                    Schedule Bot
-                  </button>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
+      <CalendarEventsCard events={calendarEvents} onScheduleBot={createMeeting} />
 
-      {/* Search & Filter */}
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
         <div className="relative flex-1">
           <Search className="h-4 w-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -273,7 +210,6 @@ function DashboardContent() {
         </div>
       </div>
 
-      {/* Full-text transcript matches */}
       {searchMatches && searchMatches.length > 0 && (
         <div className="border border-orange-200 bg-orange-50/60 rounded-2xl p-4 mb-6">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-orange-800 mb-3">
@@ -291,7 +227,9 @@ function DashboardContent() {
                   <span className="text-xs text-stone-500 capitalize">{m.status}</span>
                 </div>
                 {m.matchedSnippet && (
-                  <p className="text-xs text-stone-600 mt-1 line-clamp-2">&ldquo;{m.matchedSnippet}&rdquo;</p>
+                  <p className="text-xs text-stone-600 mt-1 line-clamp-2">
+                    &ldquo;{m.matchedSnippet}&rdquo;
+                  </p>
                 )}
               </Link>
             ))}
@@ -299,168 +237,21 @@ function DashboardContent() {
         </div>
       )}
 
-      {/* Meetings List */}
-      {meetings.length === 0 ? (
-        <div className="border border-dashed border-stone-300 bg-white rounded-2xl p-12 text-center">
-          <div className="h-11 w-11 rounded-xl bg-orange-50 border border-orange-200 flex items-center justify-center mx-auto mb-3">
-            <Video className="h-5 w-5 text-orange-600" />
-          </div>
-          <p className="text-sm font-medium text-stone-800">No meetings found</p>
-          <p className="text-xs text-stone-500 mt-1">
-            Create a meeting above or adjust your search filters to get started.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {meetings.map((m) => (
-            <div
-              key={m.id}
-              className="group border border-stone-200 bg-white hover:border-orange-300 hover:shadow-sm rounded-2xl p-4 transition-all"
-            >
-              <div className="flex items-center justify-between gap-4">
-                <div className="min-w-0 flex-1">
-                  {editingId === m.id ? (
-                    <div className="flex items-center gap-2">
-                      <input
-                        value={editingTitle}
-                        onChange={(e) => setEditingTitle(e.target.value)}
-                        className="px-2.5 py-1 bg-white border border-stone-300 rounded-lg text-sm flex-1 focus:outline-none focus:border-orange-500"
-                      />
-                      <button
-                        onClick={() => void saveRename(m.id)}
-                        className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg cursor-pointer"
-                        title="Save"
-                      >
-                        <Check className="h-4 w-4" />
-                      </button>
-                      <button
-                        onClick={() => setEditingId(null)}
-                        className="p-1.5 text-stone-400 hover:bg-stone-100 rounded-lg cursor-pointer"
-                        title="Cancel"
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    </div>
-                  ) : (
-                    <Link href={`/meeting/${m.id}`} className="block group/link">
-                      <div className="flex items-center gap-1.5">
-                        <h2 className="font-semibold text-stone-900 truncate group-hover/link:text-orange-600 transition-colors">
-                          {m.title}
-                        </h2>
-                        <ArrowUpRight className="h-3.5 w-3.5 text-stone-300 group-hover/link:text-orange-500 shrink-0 transition-colors" />
-                      </div>
-                      <p className="text-xs text-stone-500 truncate mt-0.5">{m.meetingUrl}</p>
-                    </Link>
-                  )}
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span
-                    className={`inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-full capitalize border ${
-                      m.status === "completed"
-                        ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                        : m.status === "processing" || m.status === "recording"
-                          ? "bg-amber-50 text-amber-800 border-amber-200"
-                          : m.status === "failed"
-                            ? "bg-red-50 text-red-700 border-red-200"
-                            : "bg-stone-100 text-stone-700 border-stone-200"
-                    }`}
-                  >
-                    <span
-                      className={`h-1.5 w-1.5 rounded-full ${
-                        m.status === "completed"
-                          ? "bg-emerald-500"
-                          : m.status === "processing" || m.status === "recording"
-                            ? "bg-amber-500 animate-pulse"
-                            : m.status === "failed"
-                              ? "bg-red-500"
-                              : "bg-stone-400"
-                      }`}
-                    />
-                    {m.status}
-                  </span>
-                  {(m.userRole === "owner" || m.userRole === "admin") && (
-                    <>
-                      <button
-                        onClick={() => {
-                          setEditingId(m.id);
-                          setEditingTitle(m.title);
-                        }}
-                        className="p-1.5 text-stone-400 hover:text-stone-900 hover:bg-stone-100 rounded-lg transition-colors cursor-pointer"
-                        title="Rename meeting"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        onClick={() => setDeleteTarget(m)}
-                        className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                        title="Delete meeting"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            </div>
-          ))}
+      <MeetingsList
+        meetings={meetings}
+        page={page}
+        totalPages={totalPages}
+        onPageChange={setPage}
+        onReload={() => loadMeetings(query, statusFilter, workspaceFilter, page)}
+        onDeleteRequest={setDeleteTarget}
+      />
 
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between pt-4 text-xs text-stone-500">
-              <span>
-                Page {page} of {totalPages}
-              </span>
-              <div className="flex gap-2">
-                <button
-                  disabled={page <= 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 font-medium disabled:opacity-40 cursor-pointer"
-                >
-                  Previous
-                </button>
-                <button
-                  disabled={page >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                  className="px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 font-medium disabled:opacity-40 cursor-pointer"
-                >
-                  Next
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md border border-stone-200 bg-white rounded-2xl p-6 space-y-4 shadow-xl">
-            <h2 className="text-lg font-semibold text-stone-900">Delete Meeting?</h2>
-            <p className="text-sm text-stone-600 leading-relaxed">
-              Are you sure you want to delete{" "}
-              <span className="text-stone-900 font-semibold">{deleteTarget.title}</span>? This will
-              permanently remove the meeting, transcript, action items, and any S3 audio recording.
-            </p>
-            <div className="flex justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setDeleteTarget(null)}
-                disabled={deleting}
-                className="px-4 py-2 rounded-lg text-sm font-medium bg-white border border-stone-200 hover:bg-stone-50 text-stone-700 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void deleteMeeting(deleteTarget.id)}
-                disabled={deleting}
-                className="px-4 py-2 rounded-lg text-sm bg-red-600 hover:bg-red-700 text-white font-medium disabled:opacity-50 cursor-pointer"
-              >
-                {deleting ? "Deleting..." : "Delete Permanently"}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <DeleteMeetingModal
+        target={deleteTarget}
+        deleting={deleting}
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={(id) => void deleteMeeting(id)}
+      />
     </>
   );
 }

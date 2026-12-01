@@ -2,171 +2,19 @@ import { Router, type Router as ExpressRouter } from "express";
 import crypto from "node:crypto";
 import { prisma } from "@nudge/db";
 import { env } from "../lib/env.js";
-import {
-  decryptToken,
-  encryptToken,
-  signOAuthState,
-  verifyOAuthState,
-} from "../lib/crypto.js";
+import { signOAuthState, verifyOAuthState } from "../lib/crypto.js";
 import { authMiddleware } from "../middleware/auth.js";
+import {
+  type GoogleCalendarApiEvent,
+  exchangeCodeForToken,
+  extractMeetingUrl,
+  getOAuthConfig,
+  getValidGoogleAccessToken,
+  upsertCalendarConnection,
+} from "./calendar/oauth.js";
 
 const router: ExpressRouter = Router();
 
-const VIDEO_LINK_REGEX =
-  /https:\/\/(?:meet\.google\.com\/[a-z]{3}-[a-z]{4}-[a-z]{3}|(?:[a-z0-9-]+\.)?zoom\.us\/(?:j|my)\/[^\s<>"']+|teams\.microsoft\.com\/l\/meetup-join\/[^\s<>"']+|teams\.live\.com\/meet\/[^\s<>"']+)/i;
-
-interface GoogleCalendarApiEvent {
-  id: string;
-  summary?: string;
-  hangoutLink?: string;
-  location?: string;
-  description?: string;
-  conferenceData?: {
-    entryPoints?: Array<{ entryPointType?: string; uri?: string }>;
-  };
-  start?: { dateTime?: string; date?: string };
-}
-
-function getOAuthConfig() {
-  return {
-    clientId: process.env.GOOGLE_CLIENT_ID,
-    clientSecret: process.env.GOOGLE_CLIENT_SECRET ?? "",
-    redirectUri: process.env.GOOGLE_REDIRECT_URI ?? "http://localhost:3000/settings",
-  };
-}
-
-function extractMeetingUrl(event: GoogleCalendarApiEvent): string | null {
-  if (event.hangoutLink) return event.hangoutLink;
-
-  const videoEntry = event.conferenceData?.entryPoints?.find(
-    (ep) => ep.entryPointType === "video" && Boolean(ep.uri)
-  );
-  if (videoEntry?.uri) return videoEntry.uri;
-
-  for (const field of [event.location, event.description]) {
-    if (!field) continue;
-    const match = field.match(VIDEO_LINK_REGEX);
-    if (match?.[0]) return match[0];
-  }
-
-  return null;
-}
-
-async function exchangeCodeForToken(code: string, codeVerifier?: string) {
-  const { clientId, clientSecret, redirectUri } = getOAuthConfig();
-  if (!clientId) {
-    return { ok: false as const, status: 501, error: "GOOGLE_CLIENT_ID not configured" };
-  }
-
-  const params = new URLSearchParams({
-    client_id: clientId,
-    code,
-    redirect_uri: redirectUri,
-    grant_type: "authorization_code",
-  });
-  if (clientSecret) params.set("client_secret", clientSecret);
-  if (codeVerifier) params.set("code_verifier", codeVerifier);
-
-  const resp = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: params.toString(),
-  });
-
-  const data = (await resp.json()) as {
-    access_token?: string;
-    refresh_token?: string;
-    expires_in?: number;
-    error?: string;
-  };
-
-  if (!resp.ok || !data.access_token) {
-    return {
-      ok: false as const,
-      status: resp.status || 400,
-      error: data.error ?? "Token exchange failed",
-    };
-  }
-
-  return { ok: true as const, data };
-}
-
-async function upsertCalendarConnection(
-  userId: string,
-  tokens: { access_token?: string; refresh_token?: string; expires_in?: number }
-) {
-  const expiresAt = tokens.expires_in
-    ? new Date(Date.now() + tokens.expires_in * 1000)
-    : null;
-  const encryptedAccess = encryptToken(tokens.access_token!);
-  const encryptedRefresh = tokens.refresh_token
-    ? encryptToken(tokens.refresh_token)
-    : undefined;
-
-  return prisma.calendarConnection.upsert({
-    where: { userId },
-    create: {
-      userId,
-      provider: "google",
-      accessToken: encryptedAccess,
-      refreshToken: encryptedRefresh ?? null,
-      expiresAt,
-    },
-    update: {
-      accessToken: encryptedAccess,
-      ...(encryptedRefresh ? { refreshToken: encryptedRefresh } : {}),
-      expiresAt,
-    },
-  });
-}
-
-async function getValidGoogleAccessToken(userId: string): Promise<string | null> {
-  const conn = await prisma.calendarConnection.findUnique({ where: { userId } });
-  if (!conn) return null;
-
-  const isExpiringSoon =
-    conn.expiresAt !== null && conn.expiresAt.getTime() <= Date.now() + 60_000;
-
-  if (!isExpiringSoon) {
-    return decryptToken(conn.accessToken);
-  }
-
-  if (!conn.refreshToken) {
-    return null;
-  }
-
-  const { clientId, clientSecret } = getOAuthConfig();
-  if (!clientId) return null;
-
-  const params = new URLSearchParams({
-    client_id: clientId,
-    refresh_token: decryptToken(conn.refreshToken),
-    grant_type: "refresh_token",
-  });
-  if (clientSecret) params.set("client_secret", clientSecret);
-
-  const resp = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: params.toString(),
-  });
-
-  if (!resp.ok) {
-    return null;
-  }
-
-  const refreshed = (await resp.json()) as {
-    access_token?: string;
-    refresh_token?: string;
-    expires_in?: number;
-  };
-  if (!refreshed.access_token) return null;
-
-  await upsertCalendarConnection(userId, refreshed);
-  return refreshed.access_token;
-}
-
-// GET /api/calendar/auth-url — generates Google OAuth2 + PKCE + CSRF state URL
 router.get("/auth-url", authMiddleware, (req, res) => {
   const { clientId, redirectUri } = getOAuthConfig();
   if (!clientId) {
@@ -197,7 +45,6 @@ router.get("/auth-url", authMiddleware, (req, res) => {
   });
 });
 
-// GET /api/calendar/callback — OAuth2 redirect callback with CSRF state verification
 router.get("/callback", async (req, res) => {
   const code = typeof req.query.code === "string" ? req.query.code : "";
   const state = typeof req.query.state === "string" ? req.query.state : "";
@@ -237,7 +84,6 @@ router.get("/callback", async (req, res) => {
   res.redirect(redirect.toString());
 });
 
-// POST /api/calendar/exchange — SPA PKCE token exchange with CSRF state verification
 router.post("/exchange", authMiddleware, async (req, res) => {
   const { code, codeVerifier, state } = (req.body ?? {}) as {
     code?: string;
@@ -272,7 +118,7 @@ router.post("/exchange", authMiddleware, async (req, res) => {
   res.json({ connected: true, expiresAt: conn.expiresAt });
 });
 
-// GET /api/calendar/status — returns whether user has a persisted Calendar connection
+// GET /api/calendar/status
 router.get("/status", authMiddleware, async (req, res) => {
   const conn = await prisma.calendarConnection.findUnique({
     where: { userId: req.user!.sub },
@@ -281,7 +127,6 @@ router.get("/status", authMiddleware, async (req, res) => {
   res.json({ connected: Boolean(conn), expiresAt: conn?.expiresAt ?? null });
 });
 
-// DELETE /api/calendar/connection — disconnects Google Calendar and deletes stored tokens
 router.delete("/connection", authMiddleware, async (req, res) => {
   await prisma.calendarConnection.deleteMany({
     where: { userId: req.user!.sub },
@@ -289,7 +134,7 @@ router.delete("/connection", authMiddleware, async (req, res) => {
   res.json({ connected: false });
 });
 
-// GET /api/calendar/events — fetches upcoming meetings with Meet, Zoom, or Teams links
+// GET /api/calendar/events
 router.get("/events", authMiddleware, async (req, res) => {
   const googleToken = await getValidGoogleAccessToken(req.user!.sub);
   if (!googleToken) {

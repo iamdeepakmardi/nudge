@@ -1,7 +1,9 @@
 import json
 import unittest
 from unittest.mock import AsyncMock, patch
+import db_sync
 import main as ts_main
+import providers
 
 
 class TranscriptionServiceTests(unittest.IsolatedAsyncioTestCase):
@@ -23,10 +25,10 @@ class TranscriptionServiceTests(unittest.IsolatedAsyncioTestCase):
             for d in docs:
                 d["_id"] = object()  # simulate Motor ObjectId mutation
 
-        with patch.object(ts_main.db.transcripts, "delete_many", new=AsyncMock()), \
-             patch.object(ts_main.db.transcripts, "insert_many", side_effect=fake_insert_many), \
-             patch.object(ts_main.nats, "connect", side_effect=RuntimeError("no nats")):
-            await ts_main.save_and_publish_segments("m-1", segments)
+        with patch.object(db_sync.db.transcripts, "delete_many", new=AsyncMock()), \
+             patch.object(db_sync.db.transcripts, "insert_many", side_effect=fake_insert_many), \
+             patch.object(db_sync.nats, "connect", side_effect=RuntimeError("no nats")):
+            await db_sync.save_and_publish_segments("m-1", segments)
 
         self.assertNotIn("_id", segments[0])
         serialized = json.dumps(segments)
@@ -56,7 +58,7 @@ class TranscriptionServiceTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(ctx.exception.status_code, 503)
 
     def test_extract_segments_from_groq(self):
-        segs = ts_main._extract_segments_from_groq(
+        segs = providers.extract_segments_from_groq(
             "m-1",
             {
                 "segments": [
@@ -70,7 +72,7 @@ class TranscriptionServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(segs[0]["endTimeMs"], 3400)
 
     def test_sanitize_pg_dsn_strips_pgbouncer(self):
-        cleaned = ts_main.sanitize_pg_dsn(
+        cleaned = db_sync.sanitize_pg_dsn(
             "postgresql://u:p@host:6543/postgres?pgbouncer=true&sslmode=require&connection_limit=5"
         )
         self.assertEqual(cleaned, "postgresql://u:p@host:6543/postgres?sslmode=require")
@@ -88,7 +90,7 @@ class TranscriptionServiceTests(unittest.IsolatedAsyncioTestCase):
             }
         ]
         participants = [{"name": "Deepak Mardi"}]
-        mapped = ts_main._apply_recall_speaker_names(segs, timeline, participants)
+        mapped = providers.apply_recall_speaker_names(segs, timeline, participants)
         self.assertEqual(mapped[0]["speaker"], "Deepak Mardi")
         self.assertEqual(mapped[1]["speaker"], "Deepak Mardi")
 
@@ -108,7 +110,7 @@ class TranscriptionServiceTests(unittest.IsolatedAsyncioTestCase):
         class FakeResponse:
             results = FakeResults()
 
-        segs = ts_main._extract_segments_from_deepgram("m-1", FakeResponse())
+        segs = providers.extract_segments_from_deepgram("m-1", FakeResponse())
         self.assertEqual(len(segs), 1)
         self.assertEqual(segs[0]["text"], "Tomorrow task is to complete the NAZ application")
         self.assertEqual(segs[0]["speaker"], "Speaker 0")

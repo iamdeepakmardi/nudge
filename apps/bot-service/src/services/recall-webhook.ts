@@ -1,5 +1,42 @@
 import crypto from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
+import type { BotStatus } from "@nudge/types";
+
+export interface RecallWebhookEvent {
+  event?: string;
+  data?: {
+    bot_id?: string;
+    bot?: { id?: string; metadata?: { meetingId?: string } };
+    data?: { code?: string };
+    meeting_metadata?: { meetingId?: string };
+    video_url?: string;
+    recording?: { media_shortcuts?: { video_mixed?: { data?: { download_url?: string } } } };
+  };
+}
+
+const RECALL_STATUS_MAP: Record<string, BotStatus> = {
+  joining_call: "joining",
+  in_waiting_room: "joining",
+  in_call_not_recording: "in_call",
+  in_call_recording: "recording",
+  recording_permission_allowed: "recording",
+  call_ended: "completed",
+  done: "completed",
+  fatal: "failed",
+};
+
+export function mapRecallWebhookStatus(event: RecallWebhookEvent): BotStatus {
+  const eventSuffix = event.event?.startsWith("bot.") ? event.event.slice(4) : "";
+  const code = event.data?.data?.code ?? eventSuffix;
+  return RECALL_STATUS_MAP[code] ?? "in_call";
+}
+
+export function extractRecallRecordingUrl(event: RecallWebhookEvent): string | undefined {
+  return (
+    event.data?.recording?.media_shortcuts?.video_mixed?.data?.download_url ??
+    event.data?.video_url
+  );
+}
 
 function getHeader(headers: IncomingHttpHeaders, name: string): string | undefined {
   const value = headers[name];
