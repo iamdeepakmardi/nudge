@@ -11,6 +11,8 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
+    mem_limit: 256m
 
   nats:
     image: nats:2.10-alpine
@@ -23,6 +25,8 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
+    mem_limit: 256m
 
   floci:
     image: floci/floci:latest
@@ -35,6 +39,8 @@ services:
       FLOCI_STORAGE_PERSISTENT_PATH: /app/data
     volumes:
       - floci_data:/app/data
+    restart: unless-stopped
+    mem_limit: 256m
 
   floci-ui:
     image: floci/floci-ui:0.9.0
@@ -45,7 +51,9 @@ services:
       AWS_ENDPOINT_URL: http://floci:4566
     depends_on:
       floci:
-        condition: service_healthy
+        condition: service_started
+    restart: unless-stopped
+    mem_limit: 128m
 
   mongo:
     image: mongo:7
@@ -58,10 +66,11 @@ services:
       interval: 10s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
+    mem_limit: 512m
 
-  # ── Optional One-Off Schema Migration (run with: docker compose --profile migrate up db-push)
+  # ── Automatic Schema Migration ───────────────────────────────────────────────
   db-push:
-    profiles: ["migrate"]
     build:
       context: .
       dockerfile: apps/api-gateway/Dockerfile
@@ -100,8 +109,10 @@ services:
       BOT_SERVICE_URL: http://bot-service:4003
       DODO_CHECKOUT_URL: ${DODO_CHECKOUT_URL:-}
     depends_on:
+      db-push:
+        condition: service_completed_successfully
       floci:
-        condition: service_healthy
+        condition: service_started
       nats:
         condition: service_healthy
       redis:
@@ -111,6 +122,8 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
+    mem_limit: 512m
 
   streaming-gateway:
     build:
@@ -124,8 +137,17 @@ services:
       NATS_URL: nats://nats:4222
       JWT_SECRET: ${JWT_SECRET:-nudge-dev-secret-change-in-prod}
     depends_on:
+      db-push:
+        condition: service_completed_successfully
       nats:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4001/health >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    mem_limit: 256m
 
   billing-service:
     build:
@@ -138,11 +160,16 @@ services:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
       DODO_WEBHOOK_SECRET: ${DODO_WEBHOOK_SECRET:-}
       DODO_CHECKOUT_URL: ${DODO_CHECKOUT_URL:-}
+    depends_on:
+      db-push:
+        condition: service_completed_successfully
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:4002/health >/dev/null 2>&1 || exit 1"]
       interval: 10s
       timeout: 5s
       retries: 5
+    restart: unless-stopped
+    mem_limit: 128m
 
   transcription-service:
     build:
@@ -169,12 +196,21 @@ services:
       BILLING_SERVICE_URL: http://billing-service:4002
       BOT_SERVICE_URL: http://bot-service:4003
     depends_on:
+      db-push:
+        condition: service_completed_successfully
       nats:
         condition: service_healthy
       floci:
-        condition: service_healthy
+        condition: service_started
       mongo:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5001/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    mem_limit: 512m
 
   ai-service:
     build:
@@ -189,8 +225,17 @@ services:
       NATS_URL: nats://nats:4222
       DATABASE_URL: ${DATABASE_URL:-}
     depends_on:
+      db-push:
+        condition: service_completed_successfully
       nats:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5002/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    mem_limit: 512m
 
   integration-service:
     build:
@@ -206,8 +251,17 @@ services:
       NOTION_API_KEY: ${NOTION_API_KEY:-}
       NOTION_DATABASE_ID: ${NOTION_DATABASE_ID:-}
     depends_on:
+      db-push:
+        condition: service_completed_successfully
       nats:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4004/health >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    mem_limit: 256m
 
   notification-service:
     build:
@@ -217,6 +271,7 @@ services:
       - "4005:4005"
     environment:
       PORT: 4005
+      APP_URL: ${APP_URL:-http://localhost:3000}
       NATS_URL: nats://nats:4222
       REDIS_URL: redis://redis:6379
       RESEND_API_KEY: ${RESEND_API_KEY:-}
@@ -227,6 +282,13 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4005/health >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    mem_limit: 256m
 
   bot-service:
     build:
@@ -244,8 +306,17 @@ services:
       TRANSCRIPTION_SERVICE_URL: http://transcription-service:5001
       AI_SERVICE_URL: http://ai-service:5002
     depends_on:
+      db-push:
+        condition: service_completed_successfully
       nats:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4003/health >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    mem_limit: 256m
 
   web:
     build:
@@ -261,7 +332,14 @@ services:
       api-gateway:
         condition: service_healthy
       streaming-gateway:
-        condition: service_started
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/ >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    mem_limit: 512m
 
   # ── Observability ────────────────────────────────────────────────────────────
   prometheus:
@@ -279,6 +357,8 @@ services:
       - notification-service
       - transcription-service
       - ai-service
+    restart: unless-stopped
+    mem_limit: 256m
 
   grafana:
     image: grafana/grafana:latest
@@ -292,6 +372,17 @@ services:
       - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
     depends_on:
       - prometheus
+    restart: unless-stopped
+    mem_limit: 256m
+
+  dozzle:
+    image: amir20/dozzle:latest
+    ports:
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    restart: unless-stopped
+    mem_limit: 128m
 
 volumes:
   redis_data:
