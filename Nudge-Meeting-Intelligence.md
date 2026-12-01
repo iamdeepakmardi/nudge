@@ -11,7 +11,7 @@ see [NudgeAI-Meeting-Intelligence.md](file;file:///Users/deepakmardi/dev/nudge/N
 
 ## The Pitch (for your resume & interviews)
 
-> *"Built Nudge — a full-stack AI meeting intelligence SaaS where a bot joins Zoom/Google Meet calls, streams audio in real-time, transcribes speech with Deepgram, and runs an LLM pipeline to extract summaries, action items, and decisions. Engineered across 7 microservices: a Go billing service, Python AI pipeline, Node.js event bus, real-time WebSocket gateway, and a Next.js dashboard — deployed on AWS EC2, Cloudflare, and Vercel with full Prometheus observability."*
+> *"Built Nudge — a full-stack AI meeting intelligence SaaS where a bot joins Zoom/Google Meet calls, streams audio in real-time, transcribes speech with Deepgram, and runs an LLM pipeline to extract summaries, action items, and decisions. Engineered across 8 microservices: a Go billing service, Python AI pipeline & transcription services, Node.js event bus, real-time WebSocket gateway, and a Next.js dashboard — running in Docker Compose with Floci S3, Supabase Postgres, MongoDB, Redis, NATS, and Prometheus + Grafana observability."*
 
 ---
 
@@ -24,8 +24,8 @@ see [NudgeAI-Meeting-Intelligence.md](file;file:///Users/deepakmardi/dev/nudge/N
 | 🧠 **AI Summary** | LLM extracts summary, action items, decisions, key questions |
 | 🔍 **Transcript Search** | Full-text search across all past meetings (GIN index on Postgres) |
 | 📤 **Integrations** | Push summaries to Slack, Notion, HubSpot via webhooks |
-| 📧 **Email Digest** | Auto-email meeting notes to all participants (SendGrid) |
-| 💳 **Billing** | Stripe subscriptions — Free (3 meetings/mo), Pro ($29/mo), Team ($99/mo) |
+| 📧 **Email Digest** | Auto-email meeting notes to all participants (Resend) |
+| 💳 **Billing** | Dodo Payments subscriptions — Free (3 meetings/mo), Pro ($29/mo), Team ($99/mo) |
 | 📊 **Analytics** | Speaking time per person, topic frequency, sentiment trend |
 
 ---
@@ -35,8 +35,8 @@ see [NudgeAI-Meeting-Intelligence.md](file;file:///Users/deepakmardi/dev/nudge/N
 ```mermaid
 flowchart TD
     subgraph Client["Client Layer"]
-        WEB["Next.js Dashboard\nShadcn · Tailwind · Redux\nTanStack Query"]
-        CALPLUGIN["Google Calendar\nExtension / OAuth"]
+        WEB["Next.js 16 Dashboard\nShadcn · Tailwind · TanStack Query\nReact Context"]
+        CALPLUGIN["Google Calendar\nOAuth2 PKCE"]
     end
 
     subgraph Gateway["API Gateway (Node.js + Express)"]
@@ -47,41 +47,39 @@ flowchart TD
         BOT["Bot Service\n(Node.js + TypeScript)\nJoins calls via Recall.ai API"]
         STREAM["Streaming Gateway\n(Node.js + WebSocket)\nReal-time transcript push to browser"]
         TRANSCRIBE["Transcription Service\n(Python + FastAPI)\nDeepgram WebSocket streaming"]
-        AI["AI Pipeline Service\n(Python + FastAPI)\nLLM: summary, actions, Q&A"]
-        NOTIF["Notification Service\n(Node.js + SendGrid)\nEmail digests + Slack webhooks"]
-        BILLING["Billing Service\n(Go + Stripe)\nWebhooks + idempotency"]
+        AI["AI Pipeline Service\n(Python + FastAPI)\nGroq LLM: summary, actions, Q&A"]
+        NOTIF["Notification Service\n(Node.js + Resend)\nEmail digests + Slack webhooks"]
+        BILLING["Billing Service\n(Go + Dodo Payments)\nWebhooks + idempotency"]
         INTEGRATION["Integration Service\n(Node.js)\nNotion · HubSpot · Slack push"]
     end
 
     subgraph Queues["Async Layer"]
-        NATS["NATS Streaming\nEvent Bus"]
-        BULL["Bull + Redis\nJob Queues"]
+        NATS["NATS\nEvent Bus"]
+        BULL["BullMQ + Redis\nJob Queues"]
     end
 
     subgraph Data["Data Layer"]
-        PG["PostgreSQL — Neon\nUsers · Meetings · Billing\nPrisma/Drizzle ORM"]
+        PG["PostgreSQL — Supabase\nUsers · Meetings · Billing\nPrisma ORM"]
         MONGO["MongoDB\nTranscript blobs\nSpeaker segments"]
-        REDIS["Redis\nSessions · Cache\nQueue backend"]
+        REDIS["Redis\nCache · Queue backend"]
     end
 
-    subgraph Infra["Cloud & Infra"]
-        S3["AWS S3\nAudio recordings\nTranscript exports"]
-        EC2["AWS EC2\nPython AI workers\nTranscription workers"]
-        CF["Cloudflare Workers\nWebhook ingestion\nEdge transcript CDN"]
-        VERCEL["Vercel\nNext.js frontend"]
+    subgraph Infra["Cloud & Local Infra"]
+        S3["S3 / Floci (Local S3)\nAudio recordings\nTranscript exports"]
+        DOCKER["Docker Compose\nAll services + Floci UI"]
     end
 
     subgraph Observability["Observability"]
         SENTRY["Sentry\nError tracking\nAll services"]
-        PROM["Prometheus + Grafana\nLatency · Queue depth\nToken cost"]
+        PROM["Prometheus + Grafana\nLatency · Errors · Webhooks"]
     end
 
     subgraph CI["CI/CD"]
-        GHA["GitHub Actions\nLint → Test → Build\n→ Deploy"]
+        GHA["GitHub Actions\nLint → Build"]
     end
 
-    CALPLUGIN -->|OAuth2| GW
-    WEB -->|REST + SSE| GW
+    CALPLUGIN -->|OAuth2 PKCE| GW
+    WEB -->|REST| GW
     WEB <-->|WebSocket| STREAM
     GW --> BOT & TRANSCRIBE & AI & NOTIF & BILLING & INTEGRATION
     BOT -->|meeting.started| NATS
@@ -90,15 +88,11 @@ flowchart TD
     NATS --> AI & STREAM
     AI -->|ai.complete| NATS
     NATS --> NOTIF & INTEGRATION
-    AI --> BULL
+    GW --> BULL
     BULL --> REDIS
-    BOT & AI --> S3
+    BOT & TRANSCRIBE & GW --> S3
     TRANSCRIBE --> MONGO
-    AI & GW --> PG
-    STREAM --> REDIS
-    EC2 --> TRANSCRIBE & AI
-    CF --> BILLING
-    GHA --> VERCEL & EC2 & CF
+    AI & GW & BILLING --> PG
     Services --> SENTRY & PROM
 ```
 
@@ -148,24 +142,26 @@ flowchart TD
 ```
 nudge/
 ├── apps/
-│   ├── web/                     # Next.js (Phase 2, 11)
+│   ├── web/                     # Next.js 16 (Phase 2, 11)
 │   ├── api-gateway/             # Express (Phase 4)
 │   ├── bot-service/             # Node.js — joins calls (Phase 5)
 │   ├── streaming-gateway/       # Node.js WebSocket (Phase 5)
 │   ├── transcription-service/   # Python + Deepgram (Phase 6)
-│   ├── ai-service/              # Python + LLM pipeline (Phase 8)
-│   ├── notification-service/    # Node.js + SendGrid (Phase 9)
-│   ├── billing-service/         # Go + Stripe (Phase 7)
+│   ├── ai-service/              # Python + Groq LLM pipeline (Phase 8)
+│   ├── notification-service/    # Node.js + Resend (Phase 9)
+│   ├── billing-service/         # Go + Dodo Payments (Phase 7)
 │   └── integration-service/     # Node.js webhooks (Phase 10)
 ├── packages/
-│   ├── types/                   # Shared TypeScript types + Zod (Phase 1)
-│   └── ui/                      # Shared Shadcn components (Phase 2)
+│   ├── db/                      # Prisma schema, migrations, RBAC helpers (Phase 3)
+│   ├── observability/           # Shared Pino, Prometheus, Sentry helpers (Phase 15)
+│   └── types/                   # Shared TypeScript types + Zod (Phase 1)
 ├── infra/
-│   ├── docker-compose.yml       # (Phase 14)
-│   ├── nginx/                   # Reverse proxy config
-│   └── prometheus/              # Metrics config (Phase 15)
+│   ├── docker-compose.yml       # Local NATS + Redis helper
+│   ├── grafana/                 # Grafana datasource provisioning (Phase 15)
+│   └── prometheus/              # Metrics scrape config (Phase 15)
+├── docker-compose.yml           # Full multi-service stack + Floci S3 (Phase 14)
 └── .github/
-    └── workflows/               # CI/CD (Phase 16)
+    └── workflows/               # CI (Phase 16)
 ```
 
 ---

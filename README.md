@@ -12,8 +12,8 @@ Nudge is designed as an event-driven microservices architecture communicating vi
 ```mermaid
 flowchart TD
     subgraph Client["Client Layer"]
-        WEB["Next.js 15 Dashboard\nShadcn UI · Tailwind CSS · Redux\nTanStack Query"]
-        CALPLUGIN["Google Calendar OAuth2"]
+        WEB["Next.js 16 Dashboard\nShadcn UI · Tailwind CSS\nTanStack Query · React Context"]
+        CALPLUGIN["Google Calendar OAuth2 (PKCE)"]
     end
 
     subgraph Gateway["API Gateway (Node.js + Express)"]
@@ -24,22 +24,22 @@ flowchart TD
         BOT["Bot Service (Node.js + TypeScript)\nRecall.ai Meeting Bot Integration"]
         STREAM["Streaming Gateway (Node.js + WebSocket)\nReal-time Transcript Push"]
         TRANSCRIBE["Transcription Service (Python + FastAPI)\nDeepgram WebSocket Streaming"]
-        AI["AI Pipeline (Python + FastAPI)\nLLM Summaries, Action Items & Decisions"]
-        NOTIF["Notification Service (Node.js)\nSendGrid Emails & Slack Webhooks"]
-        BILLING["Billing Service (Go + Stripe)\nIdempotent Webhooks & Invoicing"]
+        AI["AI Pipeline (Python + FastAPI)\nGroq LLM Summaries, Action Items & Decisions"]
+        NOTIF["Notification Service (Node.js)\nResend Emails & Slack Webhooks"]
+        BILLING["Billing Service (Go + Dodo Payments)\nIdempotent Webhooks & Invoicing"]
         INTEGRATION["Integration Service (Node.js)\nNotion · HubSpot · Slack Sync"]
     end
 
     subgraph Queues["Async Message Bus"]
-        NATS["NATS Streaming Event Bus"]
-        BULL["Bull + Redis Job Queues"]
+        NATS["NATS Event Bus"]
+        BULL["BullMQ + Redis Job Queues"]
     end
 
     subgraph Data["Data & Persistence"]
-        PG[(PostgreSQL - Neon / Prisma)]
+        PG[(PostgreSQL - Supabase / Prisma)]
         MONGO[(MongoDB - Speaker Transcripts)]
-        REDIS[(Redis - Cache & Sessions)]
-        S3[(AWS S3 - Audio Blobs)]
+        REDIS[(Redis - Cache & Queues)]
+        S3[(S3 / Floci Local S3 - Audio Blobs)]
     end
 
     CALPLUGIN -->|OAuth2| GW
@@ -68,28 +68,28 @@ flowchart TD
 - **🎙️ Real-Time Live Streaming:** Words appear on the Next.js client with sub-second latency via WebSocket streams.
 - **🧠 Automated Intelligence Pipeline:** LLM extraction for executive summaries, prioritized action items, decisions, and sentiment scores.
 - **🔍 Full-Text Transcript Search:** GIN-indexed PostgreSQL search enabling keyword lookups across historical call logs.
-- **💳 Idempotent Billing Service:** Built with Go and Stripe webhooks for multi-tier subscription handling.
+- **💳 Idempotent Billing Service:** Built with Go and Dodo Payments webhooks for multi-tier subscription handling.
 - **📊 Observability:** Distributed error logging with Sentry and metric instrumentation via Prometheus & Grafana.
 
 ---
 
 ## 🛠️ Tech Stack
 
-- **Frontend:** Next.js (App Router), React 19, TypeScript, Tailwind CSS, Shadcn/ui, Redux Toolkit, TanStack Query
+- **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, Shadcn/ui, TanStack Query
 - **Backend & Microservices:** Node.js, Express, Go, Python (FastAPI)
-- **Event Streaming & Queues:** NATS Streaming, BullMQ, Redis
-- **Databases:** PostgreSQL (Neon, Prisma ORM), MongoDB, Redis
-- **AI & Speech-to-Text:** Deepgram Nova-2 STT, Anthropic Claude / OpenAI LLMs
-- **Infra & DevOps:** Docker, Docker Compose, AWS (S3, EC2), Cloudflare Workers, GitHub Actions
+- **Event Streaming & Queues:** NATS, BullMQ, Redis
+- **Databases & Storage:** PostgreSQL (Supabase, Prisma ORM), MongoDB, Redis, S3 / Floci (local S3 emulator)
+- **AI & Speech-to-Text:** Deepgram Nova-2 STT, Groq (`openai/gpt-oss-20b` via OpenAI-compatible API)
+- **Infra & DevOps:** Docker, Docker Compose, GitHub Actions
 
 ---
 
 ## 🚀 Getting Started
 
 ### 1. Prerequisites
-- [pnpm](https://pnpm.io/) 9+
+- [pnpm](https://pnpm.io/) 12+
 - Docker & Docker Compose
-- Node.js 20+
+- Node.js 22+
 
 ### 2. Installation
 ```bash
@@ -105,7 +105,7 @@ cp .env.example .env
 
 ### 4. Run Services with Docker
 ```bash
-docker-compose up --build
+docker compose up --build
 ```
 
 ---
