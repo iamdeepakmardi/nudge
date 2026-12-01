@@ -30,6 +30,7 @@ export function useLiveAudioCapture(
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const mimeTypeRef = useRef<string>("audio/webm");
+  const wsOpenedRef = useRef<boolean>(false);
 
   const stopCapture = useCallback(() => {
     if (timerRef.current) {
@@ -50,11 +51,13 @@ export function useLiveAudioCapture(
     setRecording(false);
 
     const recorder = mediaRecorderRef.current;
+    const shouldFallbackUpload = !wsOpenedRef.current;
+    wsOpenedRef.current = false;
     if (recorder && recorder.state !== "inactive") {
       recorder.onstop = async () => {
         const chunks = chunksRef.current;
         chunksRef.current = [];
-        if (meetingId && chunks.length > 0) {
+        if (shouldFallbackUpload && meetingId && chunks.length > 0) {
           const contentType = mimeTypeRef.current.split(";")[0] || "audio/webm";
           const blob = new Blob(chunks, { type: contentType });
           if (blob.size > 0) {
@@ -116,6 +119,7 @@ export function useLiveAudioCapture(
       };
 
       ws.onopen = () => {
+        wsOpenedRef.current = true;
         const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
           ? "audio/webm;codecs=opus"
           : "audio/webm";

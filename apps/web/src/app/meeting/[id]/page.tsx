@@ -18,7 +18,6 @@ import {
   Mic,
   MicOff,
   Pencil,
-  Play,
   Plus,
   RefreshCw,
   Search,
@@ -215,23 +214,6 @@ function MeetingDetailContent() {
     };
   }, [id, loadMeeting, handleLiveSegment]);
 
-  async function runDemoTranscribe() {
-    if (!id) return;
-    setProcessing(true);
-    setError(null);
-    try {
-      const res = await apiFetch(`/api/meetings/${id}/transcribe`, { method: "POST" });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        setError(data.error ?? "Transcription failed");
-        return;
-      }
-      await loadMeeting();
-    } finally {
-      setProcessing(false);
-    }
-  }
-
   async function rerunAnalysis() {
     if (!id) return;
     setAnalyzing(true);
@@ -273,7 +255,7 @@ function MeetingDetailContent() {
       const res = await apiFetch(`/api/meetings/${id}/transcribe`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ audioBase64, filename: file.name }),
+        body: JSON.stringify({ mode: "upload", audioBase64, filename: file.name }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -546,17 +528,9 @@ function MeetingDetailContent() {
                   <button
                     onClick={() => fileInputRef.current?.click()}
                     disabled={processing}
-                    className="inline-flex items-center gap-2 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-zinc-100 text-sm font-medium px-3.5 py-2 rounded-md"
-                  >
-                    <Upload className="h-4 w-4" /> Upload Audio
-                  </button>
-                  <button
-                    onClick={runDemoTranscribe}
-                    disabled={processing}
                     className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-sm font-medium px-3.5 py-2 rounded-md"
                   >
-                    <Play className="h-4 w-4" />
-                    {processing ? "Processing..." : "Run Demo"}
+                    <Upload className="h-4 w-4" /> {processing ? "Transcribing..." : "Upload Audio"}
                   </button>
                   {segments.length > 0 && (
                     <button
@@ -568,14 +542,14 @@ function MeetingDetailContent() {
                       {analyzing ? "Analyzing..." : "Re-run AI"}
                     </button>
                   )}
-                  {meeting.status === "failed" && (
+                  {meeting.status === "failed" && segments.length > 0 && (
                     <button
-                      onClick={() => void (segments.length > 0 ? rerunAnalysis() : runDemoTranscribe())}
+                      onClick={() => void rerunAnalysis()}
                       disabled={analyzing || processing}
                       className="inline-flex items-center gap-2 bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-sm font-medium px-3.5 py-2 rounded-md"
                     >
                       <RefreshCw className="h-4 w-4" />
-                      Retry Failed Meeting
+                      Retry AI Analysis
                     </button>
                   )}
                 </>
@@ -608,7 +582,7 @@ function MeetingDetailContent() {
                   </p>
                 ) : (
                   <p className="text-sm text-zinc-500">
-                    No summary yet. Send the bot, record live mic, upload audio, or run demo transcription.
+                    No summary yet. Send the bot, record live mic, or upload an audio/video recording.
                   </p>
                 )}
               </div>
