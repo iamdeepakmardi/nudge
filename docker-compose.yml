@@ -24,21 +24,28 @@ services:
       timeout: 3s
       retries: 10
 
-  localstack:
-    image: localstack/localstack:3.8
+  floci:
+    image: floci/floci:latest
     ports:
       - "4566:4566"
     environment:
-      SERVICES: ${LOCALSTACK_SERVICES:-s3,sqs,sns}
-      DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
+      FLOCI_HOSTNAME: floci
+      FLOCI_BASE_URL: http://floci:4566
+      FLOCI_STORAGE_MODE: hybrid
+      FLOCI_STORAGE_PERSISTENT_PATH: /app/data
     volumes:
-      - localstack_data:/var/lib/localstack
-      - /var/run/docker.sock:/var/run/docker.sock
-    healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:4566/_localstack/health >/dev/null || exit 1"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
+      - floci_data:/app/data
+
+  floci-ui:
+    image: floci/floci-ui:0.9.0
+    ports:
+      - "4500:4500"
+    environment:
+      FLOCI_ENDPOINT: http://floci:4566
+      AWS_ENDPOINT_URL: http://floci:4566
+    depends_on:
+      floci:
+        condition: service_healthy
 
   mongo:
     image: mongo:7
@@ -81,7 +88,7 @@ services:
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-http://localhost:4000/api/calendar/callback}
-      AWS_ENDPOINT_URL: ${AWS_ENDPOINT_URL:-http://localstack:4566}
+      AWS_ENDPOINT_URL: ${AWS_ENDPOINT_URL:-http://floci:4566}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-test}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-test}
       AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
@@ -95,7 +102,7 @@ services:
       SENTRY_DSN: ${SENTRY_DSN:-}
       SENTRY_ENVIRONMENT: ${SENTRY_ENVIRONMENT:-development}
     depends_on:
-      localstack:
+      floci:
         condition: service_healthy
       nats:
         condition: service_healthy
@@ -159,7 +166,7 @@ services:
       NATS_URL: nats://nats:4222
       MONGO_URL: ${MONGO_URL:-mongodb://mongo:27017}
       MONGO_DB: ${MONGO_DB:-nudge}
-      AWS_ENDPOINT_URL: ${AWS_ENDPOINT_URL:-http://localstack:4566}
+      AWS_ENDPOINT_URL: ${AWS_ENDPOINT_URL:-http://floci:4566}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-test}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-test}
       AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-us-east-1}
@@ -172,7 +179,7 @@ services:
     depends_on:
       nats:
         condition: service_healthy
-      localstack:
+      floci:
         condition: service_healthy
       mongo:
         condition: service_healthy
@@ -304,6 +311,6 @@ services:
 
 volumes:
   redis_data:
-  localstack_data:
+  floci_data:
   mongo_data:
   grafana_data:
