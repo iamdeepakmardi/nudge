@@ -8,6 +8,8 @@ export interface BotSessionInfo {
   status: BotStatus;
   provider: "recall" | "simulated";
   recordingUrl?: string;
+  speakerTimelineUrl?: string;
+  participantsUrl?: string;
 }
 
 export interface BotProvider {
@@ -91,7 +93,17 @@ export class RecallAiBotProvider implements BotProvider {
       id: string;
       meeting_url?: string | Record<string, unknown>;
       video_url?: string;
-      recordings?: Array<{ media_shortcuts?: { video_mixed?: { data?: { download_url?: string } } } }>;
+      recordings?: Array<{
+        media_shortcuts?: {
+          video_mixed?: { data?: { download_url?: string } };
+          participant_events?: {
+            data?: {
+              speaker_timeline_download_url?: string;
+              participants_download_url?: string;
+            };
+          };
+        };
+      }>;
       status_changes?: Array<{ code: string }>;
     };
     const latestCode = data.status_changes?.at(-1)?.code ?? "joining";
@@ -106,6 +118,7 @@ export class RecallAiBotProvider implements BotProvider {
     };
     const recordingUrl =
       data.recordings?.[0]?.media_shortcuts?.video_mixed?.data?.download_url ?? data.video_url;
+    const participantEvents = data.recordings?.[0]?.media_shortcuts?.participant_events?.data;
     return {
       botId: data.id,
       meetingId,
@@ -113,6 +126,8 @@ export class RecallAiBotProvider implements BotProvider {
       status: statusMap[latestCode] ?? "in_call",
       provider: "recall",
       recordingUrl,
+      speakerTimelineUrl: participantEvents?.speaker_timeline_download_url,
+      participantsUrl: participantEvents?.participants_download_url,
     };
   }
 }

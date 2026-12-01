@@ -75,6 +75,23 @@ class TranscriptionServiceTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(cleaned, "postgresql://u:p@host:6543/postgres?sslmode=require")
 
+    def test_apply_recall_speaker_names_maps_timeline_and_sole_participant(self):
+        segs = [
+            {"id": "1", "speaker": "Speaker 0", "startTimeMs": 0, "endTimeMs": 5000, "text": "Intro"},
+            {"id": "2", "speaker": "Speaker 0", "startTimeMs": 25000, "endTimeMs": 33000, "text": "Task"},
+        ]
+        timeline = [
+            {
+                "participant": {"name": "Deepak Mardi"},
+                "start_timestamp": {"relative": 24.9},
+                "end_timestamp": {"relative": 34.5},
+            }
+        ]
+        participants = [{"name": "Deepak Mardi"}]
+        mapped = ts_main._apply_recall_speaker_names(segs, timeline, participants)
+        self.assertEqual(mapped[0]["speaker"], "Deepak Mardi")
+        self.assertEqual(mapped[1]["speaker"], "Deepak Mardi")
+
     def test_extract_segments_falls_back_to_channel_transcript(self):
         class FakeAlt:
             transcript = "Tomorrow task is to complete the NAZ application"

@@ -173,6 +173,32 @@ test("RecallAiBotProvider.joinMeeting omits disallowed transcription_options", a
     assert.equal(capturedBody.meeting_url, "https://meet.google.com/abc-defg-hij");
     assert.equal(session.botId, "bot_123");
     assert.equal(session.status, "joining");
+
+    globalThis.fetch = async () =>
+      new Response(
+        JSON.stringify({
+          id: "bot_123",
+          status_changes: [{ code: "done" }],
+          recordings: [
+            {
+              media_shortcuts: {
+                video_mixed: { data: { download_url: "https://example.com/v.mp4" } },
+                participant_events: {
+                  data: {
+                    speaker_timeline_download_url: "https://example.com/tl.json",
+                    participants_download_url: "https://example.com/p.json",
+                  },
+                },
+              },
+            },
+          ],
+        }),
+        { status: 200 }
+      );
+    const status = await provider.getStatus("bot_123", "44444444-4444-4444-8444-444444444444");
+    assert.equal(status.recordingUrl, "https://example.com/v.mp4");
+    assert.equal(status.speakerTimelineUrl, "https://example.com/tl.json");
+    assert.equal(status.participantsUrl, "https://example.com/p.json");
   } finally {
     globalThis.fetch = originalFetch;
   }

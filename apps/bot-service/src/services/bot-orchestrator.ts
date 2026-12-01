@@ -99,7 +99,12 @@ export class BotOrchestrator {
     this.pollTimers.set(meetingId, timer);
   }
 
-  private async triggerTranscription(meetingId: string, recordingUrl: string): Promise<void> {
+  private async triggerTranscription(
+    meetingId: string,
+    recordingUrl: string,
+    speakerTimelineUrl?: string,
+    participantsUrl?: string
+  ): Promise<void> {
     if (!recordingUrl || this.triggeredTranscriptions.has(meetingId)) return;
     this.triggeredTranscriptions.add(meetingId);
     try {
@@ -110,7 +115,12 @@ export class BotOrchestrator {
       const resp = await fetch(`${env.TRANSCRIPTION_SERVICE_URL}/transcribe/url`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ meetingId, recordingUrl }),
+        body: JSON.stringify({
+          meetingId,
+          recordingUrl,
+          ...(speakerTimelineUrl ? { speakerTimelineUrl } : {}),
+          ...(participantsUrl ? { participantsUrl } : {}),
+        }),
       });
       if (!resp.ok) {
         const errText = await resp.text().catch(() => "");
@@ -208,7 +218,12 @@ export class BotOrchestrator {
     }
     if (session.status === "completed" && session.recordingUrl) {
       this.stopPolling(meetingId);
-      void this.triggerTranscription(meetingId, session.recordingUrl);
+      void this.triggerTranscription(
+        meetingId,
+        session.recordingUrl,
+        session.speakerTimelineUrl,
+        session.participantsUrl
+      );
     } else if (session.status === "failed") {
       this.stopPolling(meetingId);
     }
@@ -250,13 +265,17 @@ export class BotOrchestrator {
     let recordingUrl =
       event.data?.recording?.media_shortcuts?.video_mixed?.data?.download_url ??
       event.data?.video_url;
+    let speakerTimelineUrl: string | undefined;
+    let participantsUrl: string | undefined;
 
-    if (nextStatus === "completed" && !recordingUrl && this.provider.name === "recall") {
+    if (nextStatus === "completed" && this.provider.name === "recall") {
       try {
         const fetched = await this.provider.getStatus(botId, meetingId);
-        recordingUrl = fetched.recordingUrl;
+        recordingUrl = recordingUrl ?? fetched.recordingUrl;
+        speakerTimelineUrl = fetched.speakerTimelineUrl;
+        participantsUrl = fetched.participantsUrl;
       } catch (err) {
-        this.logger.warn({ err, meetingId, botId }, "failed fetching Recall recordingUrl after webhook");
+        this.logger.warn({ err, meetingId, botId }, "failed fetching Recall recording metadata after webhook");
       }
     }
 
@@ -277,7 +296,7 @@ export class BotOrchestrator {
 
     if (nextStatus === "completed" && recordingUrl) {
       this.stopPolling(meetingId);
-      void this.triggerTranscription(meetingId, recordingUrl);
+      void this.triggerTranscription(meetingId, recordingUrl, speakerTimelineUrl, participantsUrl);
     } else if (nextStatus === "failed") {
       this.stopPolling(meetingId);
     }

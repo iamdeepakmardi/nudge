@@ -161,6 +161,8 @@ class RenameSpeakerRequest(BaseModel):
 class TranscribeUrlRequest(BaseModel):
     meetingId: str
     recordingUrl: str
+    speakerTimelineUrl: Optional[str] = None
+    participantsUrl: Optional[str] = None
 
 
 def sanitize_pg_dsn(dsn: str) -> str:
@@ -477,11 +479,58 @@ async def _transcribe_with_groq(
         return _extract_segments_from_groq(meeting_id, resp.json())
 
 
+def _apply_recall_speaker_names(
+    segments: List[Dict[str, Any]],
+    speaker_timeline: List[Dict[str, Any]],
+    participants: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    if not segments:
+        return segments
+
+    named_participants = [
+        p.get("name").strip()
+        for p in participants
+        if isinstance(p.get("name"), str) and p.get("name").strip()
+    ]
+    sole_participant = named_participants[0] if len(set(named_participants)) == 1 else None
+
+    intervals: List[Tuple[int, int, str]] = []
+    for entry in speaker_timeline:
+        participant = entry.get("participant") or {}
+        name = participant.get("name")
+        if not isinstance(name, str) or not name.strip():
+            continue
+        start_rel = (entry.get("start_timestamp") or {}).get("relative")
+        end_rel = (entry.get("end_timestamp") or {}).get("relative")
+        if isinstance(start_rel, (int, float)) and isinstance(end_rel, (int, float)):
+            intervals.append((int(start_rel * 1000), int(end_rel * 1000), name.strip()))
+
+    if not intervals and not sole_participant:
+        return segments
+
+    for seg in segments:
+        seg_start = int(seg.get("startTimeMs", 0))
+        seg_end = int(seg.get("endTimeMs", seg_start))
+        overlap_by_name: Dict[str, int] = {}
+        for iv_start, iv_end, name in intervals:
+            overlap = min(seg_end, iv_end) - max(seg_start, iv_start)
+            if overlap > 0:
+                overlap_by_name[name] = overlap_by_name.get(name, 0) + overlap
+        if overlap_by_name:
+            seg["speaker"] = max(overlap_by_name.items(), key=lambda kv: kv[1])[0]
+        elif sole_participant:
+            seg["speaker"] = sole_participant
+
+    return segments
+
+
 async def _transcribe_audio_bytes(
     meeting_id: str,
     audio_bytes: bytes,
     content_type: str,
     ext: str,
+    speaker_timeline: Optional[List[Dict[str, Any]]] = None,
+    participants: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     if not dg_client and not has_real_groq:
         raise HTTPException(
@@ -515,6 +564,8 @@ async def _transcribe_audio_bytes(
             segments = await _transcribe_with_groq(meeting_id, audio_bytes, content_type, ext)
     else:
         segments = await _transcribe_with_groq(meeting_id, audio_bytes, content_type, ext)
+
+    segments = _apply_recall_speaker_names(segments, speaker_timeline or [], participants or [])
 
     await save_and_publish_segments(
         meeting_id,
@@ -558,6 +609,8 @@ async def transcribe_url(req: TranscribeUrlRequest):
             detail="Neither DEEPGRAM_API_KEY nor GROQ_API_KEY is configured for transcription.",
         )
 
+    speaker_timeline: List[Dict[str, Any]] = []
+    participants: List[Dict[str, Any]] = []
     async with httpx.AsyncClient(timeout=120.0, follow_redirects=True) as client:
         resp = await client.get(req.recordingUrl)
         if resp.status_code >= 400:
@@ -568,8 +621,35 @@ async def transcribe_url(req: TranscribeUrlRequest):
         audio_bytes = resp.content
         content_type = resp.headers.get("content-type", "video/mp4").split(";", 1)[0].strip()
 
+        if req.speakerTimelineUrl:
+            try:
+                tl_resp = await client.get(req.speakerTimelineUrl)
+                if tl_resp.status_code < 400:
+                    data = tl_resp.json()
+                    if isinstance(data, list):
+                        speaker_timeline = data
+            except Exception as exc:
+                logger.warning("Failed fetching Recall speaker_timeline: %s", exc)
+
+        if req.participantsUrl:
+            try:
+                p_resp = await client.get(req.participantsUrl)
+                if p_resp.status_code < 400:
+                    data = p_resp.json()
+                    if isinstance(data, list):
+                        participants = data
+            except Exception as exc:
+                logger.warning("Failed fetching Recall participants: %s", exc)
+
     ext = _infer_media_ext(req.recordingUrl, content_type)
-    return await _transcribe_audio_bytes(req.meetingId, audio_bytes, content_type, ext)
+    return await _transcribe_audio_bytes(
+        req.meetingId,
+        audio_bytes,
+        content_type,
+        ext,
+        speaker_timeline=speaker_timeline,
+        participants=participants,
+    )
 
 
 def _b64url_decode(segment: str) -> bytes:
