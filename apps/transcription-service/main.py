@@ -9,7 +9,7 @@ import uuid
 from typing import Any, Dict, List, Optional, Tuple
 import boto3
 from botocore.exceptions import ClientError
-from fastapi import FastAPI, File, Query, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile, WebSocket, WebSocketDisconnect
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from pydantic import BaseModel
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -91,15 +91,6 @@ has_real_deepgram = bool(settings.DEEPGRAM_API_KEY and settings.DEEPGRAM_API_KEY
 dg_client = DeepgramClient(api_key=settings.DEEPGRAM_API_KEY) if has_real_deepgram else None
 mongo_client = AsyncIOMotorClient(settings.MONGO_URL)
 db = mongo_client[settings.MONGO_DB]
-
-DEMO_UTTERANCES = [
-    ("Speaker 0", "Thanks everyone for joining the Q3 product sync. Let's review the onboarding funnel metrics first.", 0, 5200),
-    ("Speaker 1", "Activation rate climbed from 38% to 46% after we shipped the interactive checklist on Tuesday.", 5400, 11200),
-    ("Speaker 2", "That's great. One blocker we noticed is SSO setup taking too long for enterprise workspaces.", 11500, 17300),
-    ("Speaker 0", "Agreed. Alex, can you own simplifying the SAML metadata flow by Friday?", 17600, 22400),
-    ("Speaker 1", "Sure, I'll pair with Maya on the API gateway validation and have a PR up by Thursday.", 22700, 28500),
-    ("Speaker 2", "And I'll update the customer-facing docs and send the rollout summary in Slack.", 28800, 34100),
-]
 
 
 class S3AudioStorage:
@@ -324,31 +315,21 @@ async def rename_speaker(meeting_id: str, req: RenameSpeakerRequest):
     return {"updated": True, "oldSpeaker": req.oldSpeaker, "newSpeaker": req.newSpeaker}
 
 
-@app.post("/transcribe/demo")
-async def transcribe_demo(meeting_id: str = Query(...)):
-    segments = [
-        {
-            "id": str(uuid.uuid4()),
-            "meetingId": meeting_id,
-            "speaker": speaker,
-            "text": text,
-            "startTimeMs": start_ms,
-            "endTimeMs": end_ms,
-            "confidence": 0.98,
-            "isFinal": True,
-        }
-        for speaker, text, start_ms, end_ms in DEMO_UTTERANCES
-    ]
-    await save_and_publish_segments(meeting_id, segments, stream_delay_s=0.15)
-    return {"meetingId": meeting_id, "segmentsCount": len(segments), "segments": segments}
-
-
 @app.post("/transcribe/file")
 async def transcribe_file(
     meeting_id: str = Query(...),
     file: UploadFile = File(...),
 ):
+    if not dg_client:
+        raise HTTPException(
+            status_code=503,
+            detail="DEEPGRAM_API_KEY is not configured. Real transcription requires a valid Deepgram API key.",
+        )
+
     audio_bytes = await file.read()
+    if not audio_bytes:
+        raise HTTPException(status_code=400, detail="Uploaded audio file is empty.")
+
     content_type = file.content_type or "audio/webm"
     ext = (file.filename or "recording.webm").rsplit(".", 1)[-1] if "." in (file.filename or "") else "webm"
 
@@ -357,41 +338,26 @@ async def transcribe_file(
     )
     recording_key, recording_url = uploaded if uploaded else (None, None)
 
-    if dg_client and audio_bytes:
-        response = dg_client.listen.v1.media.transcribe_file(
-            request=audio_bytes,
-            model="nova-2",
-            smart_format=True,
-            diarize=True,
-        )
-        utterances = response.results.utterances or []
-        segments = [
-            {
-                "id": str(uuid.uuid4()),
-                "meetingId": meeting_id,
-                "speaker": f"Speaker {u.speaker}",
-                "text": u.transcript,
-                "startTimeMs": int(u.start * 1000),
-                "endTimeMs": int(u.end * 1000),
-                "confidence": float(u.confidence),
-                "isFinal": True,
-            }
-            for u in utterances
-        ]
-    else:
-        segments = [
-            {
-                "id": str(uuid.uuid4()),
-                "meetingId": meeting_id,
-                "speaker": speaker,
-                "text": text,
-                "startTimeMs": start_ms,
-                "endTimeMs": end_ms,
-                "confidence": 0.96,
-                "isFinal": True,
-            }
-            for speaker, text, start_ms, end_ms in DEMO_UTTERANCES
-        ]
+    response = dg_client.listen.v1.media.transcribe_file(
+        request=audio_bytes,
+        model="nova-2",
+        smart_format=True,
+        diarize=True,
+    )
+    utterances = response.results.utterances or []
+    segments = [
+        {
+            "id": str(uuid.uuid4()),
+            "meetingId": meeting_id,
+            "speaker": f"Speaker {u.speaker}",
+            "text": u.transcript,
+            "startTimeMs": int(u.start * 1000),
+            "endTimeMs": int(u.end * 1000),
+            "confidence": float(u.confidence),
+            "isFinal": True,
+        }
+        for u in utterances
+    ]
 
     await save_and_publish_segments(
         meeting_id,
@@ -504,10 +470,13 @@ async def ws_transcribe_live(websocket: WebSocket, meeting_id: str):
         await websocket.close(code=1008, reason="Forbidden or meeting not found")
         return
 
+    if not has_real_deepgram:
+        await websocket.close(code=1011, reason="DEEPGRAM_API_KEY is not configured")
+        return
+
     await websocket.accept()
     audio_buffer = bytearray()
     final_segments: List[Dict[str, Any]] = []
-    start_ts = time.monotonic()
 
     nc = None
     try:
@@ -515,112 +484,66 @@ async def ws_transcribe_live(websocket: WebSocket, meeting_id: str):
     except Exception:
         nc = None
 
-    if has_real_deepgram:
-        dg_url = (
-            "wss://api.deepgram.com/v1/listen"
-            "?model=nova-2&smart_format=true&diarize=true&interim_results=true"
-        )
-        try:
-            async with websockets.connect(
-                dg_url,
-                additional_headers={"Authorization": f"Token {settings.DEEPGRAM_API_KEY}"},
-            ) as dg_ws:
-                async def forward_from_deepgram():
-                    async for raw in dg_ws:
-                        data = json.loads(raw)
-                        channel = data.get("channel", {})
-                        alts = channel.get("alternatives", [])
-                        if not alts:
-                            continue
-                        alt = alts[0]
-                        transcript_text = (alt.get("transcript") or "").strip()
-                        if not transcript_text:
-                            continue
-                        is_final = bool(data.get("is_final", False))
-                        words = alt.get("words") or []
-                        speaker_idx = words[0].get("speaker", 0) if words else 0
-                        start_ms = int(float(data.get("start", 0)) * 1000)
-                        duration_ms = int(float(data.get("duration", 0.5)) * 1000)
-                        seg = {
-                            "id": str(uuid.uuid4()),
-                            "meetingId": meeting_id,
-                            "speaker": f"Speaker {speaker_idx}",
-                            "text": transcript_text,
-                            "startTimeMs": start_ms,
-                            "endTimeMs": start_ms + max(100, duration_ms),
-                            "confidence": float(alt.get("confidence", 0.92)),
-                            "isFinal": is_final,
-                        }
-                        if is_final:
-                            final_segments.append(seg)
-                        if nc:
-                            await nc.publish("transcript.chunk", json.dumps(seg).encode())
-                        await websocket.send_json({"type": "transcript.chunk", "payload": seg})
-
-                reader_task = asyncio.create_task(forward_from_deepgram())
-                try:
-                    while True:
-                        msg = await websocket.receive()
-                        if msg.get("type") == "websocket.disconnect":
-                            break
-                        if "bytes" in msg and msg["bytes"]:
-                            chunk = msg["bytes"]
-                            audio_buffer.extend(chunk)
-                            await dg_ws.send(chunk)
-                        elif "text" in msg and msg["text"] == "STOP":
-                            await dg_ws.send(json.dumps({"type": "CloseStream"}))
-                            break
-                except WebSocketDisconnect:
-                    pass
-                finally:
-                    reader_task.cancel()
-        except Exception:
-            pass
-    else:
-        # Simulated live streaming when DEEPGRAM_API_KEY is not configured
-        chunk_idx = 0
-        try:
-            while True:
-                msg = await websocket.receive()
-                if msg.get("type") == "websocket.disconnect":
-                    break
-                if "bytes" in msg and msg["bytes"]:
-                    audio_buffer.extend(msg["bytes"])
-                    if chunk_idx < len(DEMO_UTTERANCES) and len(audio_buffer) > (chunk_idx + 1) * 4000:
-                        speaker, text, s_ms, e_ms = DEMO_UTTERANCES[chunk_idx]
-                        seg = {
-                            "id": str(uuid.uuid4()),
-                            "meetingId": meeting_id,
-                            "speaker": speaker,
-                            "text": text,
-                            "startTimeMs": s_ms,
-                            "endTimeMs": e_ms,
-                            "confidence": 0.96,
-                            "isFinal": True,
-                        }
+    dg_url = (
+        "wss://api.deepgram.com/v1/listen"
+        "?model=nova-2&smart_format=true&diarize=true&interim_results=true"
+    )
+    try:
+        async with websockets.connect(
+            dg_url,
+            additional_headers={"Authorization": f"Token {settings.DEEPGRAM_API_KEY}"},
+        ) as dg_ws:
+            async def forward_from_deepgram():
+                async for raw in dg_ws:
+                    data = json.loads(raw)
+                    channel = data.get("channel", {})
+                    alts = channel.get("alternatives", [])
+                    if not alts:
+                        continue
+                    alt = alts[0]
+                    transcript_text = (alt.get("transcript") or "").strip()
+                    if not transcript_text:
+                        continue
+                    is_final = bool(data.get("is_final", False))
+                    words = alt.get("words") or []
+                    speaker_idx = words[0].get("speaker", 0) if words else 0
+                    start_ms = int(float(data.get("start", 0)) * 1000)
+                    duration_ms = int(float(data.get("duration", 0.5)) * 1000)
+                    seg = {
+                        "id": str(uuid.uuid4()),
+                        "meetingId": meeting_id,
+                        "speaker": f"Speaker {speaker_idx}",
+                        "text": transcript_text,
+                        "startTimeMs": start_ms,
+                        "endTimeMs": start_ms + max(100, duration_ms),
+                        "confidence": float(alt.get("confidence", 0.92)),
+                        "isFinal": is_final,
+                    }
+                    if is_final:
                         final_segments.append(seg)
-                        if nc:
-                            await nc.publish("transcript.chunk", json.dumps(seg).encode())
-                        await websocket.send_json({"type": "transcript.chunk", "payload": seg})
-                        chunk_idx += 1
-                elif "text" in msg and msg["text"] == "STOP":
-                    break
-        except WebSocketDisconnect:
-            pass
+                    if nc:
+                        await nc.publish("transcript.chunk", json.dumps(seg).encode())
+                    await websocket.send_json({"type": "transcript.chunk", "payload": seg})
 
-        if not final_segments and audio_buffer:
-            elapsed_ms = max(1000, int((time.monotonic() - start_ts) * 1000))
-            seg = {
-                "id": str(uuid.uuid4()),
-                "meetingId": meeting_id,
-                "speaker": "Speaker 0",
-                "text": "Live browser audio captured and processed.",
-                "startTimeMs": 0,
-                "endTimeMs": elapsed_ms,
-                "confidence": 0.95,
-                "isFinal": True,
-            }
-            final_segments.append(seg)
+            reader_task = asyncio.create_task(forward_from_deepgram())
+            try:
+                while True:
+                    msg = await websocket.receive()
+                    if msg.get("type") == "websocket.disconnect":
+                        break
+                    if "bytes" in msg and msg["bytes"]:
+                        chunk = msg["bytes"]
+                        audio_buffer.extend(chunk)
+                        await dg_ws.send(chunk)
+                    elif "text" in msg and msg["text"] == "STOP":
+                        await dg_ws.send(json.dumps({"type": "CloseStream"}))
+                        break
+            except WebSocketDisconnect:
+                pass
+            finally:
+                reader_task.cancel()
+    except Exception as exc:
+        capture_backend_error("deepgram_ws", exc, meetingId=meeting_id)
 
     uploaded = await asyncio.to_thread(
         s3_storage.upload_audio_sync, meeting_id, bytes(audio_buffer), "audio/webm", "webm"

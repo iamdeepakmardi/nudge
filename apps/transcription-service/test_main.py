@@ -32,6 +32,16 @@ class TranscriptionServiceTests(unittest.IsolatedAsyncioTestCase):
         serialized = json.dumps(segments)
         self.assertIn("Hello team", serialized)
 
+    async def test_transcribe_file_requires_real_deepgram(self):
+        from fastapi import HTTPException, UploadFile
+        import io
+
+        upload = UploadFile(filename="test.webm", file=io.BytesIO(b"fake-audio"))
+        with patch.object(ts_main, "dg_client", None):
+            with self.assertRaises(HTTPException) as ctx:
+                await ts_main.transcribe_file(meeting_id="m-1", file=upload)
+            self.assertEqual(ctx.exception.status_code, 503)
+
 
 if __name__ == "__main__":
     unittest.main()
