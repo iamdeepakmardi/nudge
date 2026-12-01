@@ -46,24 +46,26 @@ function VerifyEmailContent() {
   }, [tokenParam]);
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center p-6">
-      <div className="w-full max-w-sm border border-zinc-800 bg-zinc-900/60 rounded-xl p-8 text-center space-y-4">
-        <div className="flex items-center justify-center gap-2 font-semibold text-xl">
-          <Mic className="h-6 w-6 text-indigo-400" />
+    <div className="min-h-screen bg-stone-50 text-stone-900 flex items-center justify-center p-6">
+      <div className="w-full max-w-sm border border-stone-200 bg-white rounded-2xl p-8 text-center space-y-4 shadow-sm">
+        <div className="flex items-center justify-center gap-2.5 font-semibold text-xl">
+          <span className="h-8 w-8 rounded-lg bg-orange-600 text-white flex items-center justify-center shadow-xs">
+            <Mic className="h-4 w-4" />
+          </span>
           <span>Nudge</span>
         </div>
 
         {status === "verifying" && (
-          <p className="text-sm text-zinc-400">Verifying your email address...</p>
+          <p className="text-sm text-stone-500">Verifying your email address...</p>
         )}
 
         {status === "success" && (
           <div className="space-y-3">
-            <CheckCircle2 className="h-10 w-10 text-emerald-400 mx-auto" />
-            <p className="text-sm text-emerald-300">{message}</p>
+            <CheckCircle2 className="h-10 w-10 text-emerald-600 mx-auto" />
+            <p className="text-sm text-emerald-700 font-medium">{message}</p>
             <Link
               href="/dashboard"
-              className="inline-block w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2.5 px-4 rounded-md text-sm"
+              className="inline-block w-full bg-orange-600 hover:bg-orange-700 text-white font-medium py-2.5 px-4 rounded-lg text-sm transition-colors"
             >
               Go to Dashboard
             </Link>
@@ -72,8 +74,10 @@ function VerifyEmailContent() {
 
         {status === "error" && (
           <div className="space-y-3">
-            <XCircle className="h-10 w-10 text-red-400 mx-auto" />
-            <p className="text-sm text-red-300">{message}</p>
+            <XCircle className="h-10 w-10 text-red-600 mx-auto" />
+            <p className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+              {message}
+            </p>
           </div>
         )}
 
@@ -85,18 +89,18 @@ function VerifyEmailContent() {
             }}
             className="space-y-3 text-left pt-2"
           >
-            <label className="block text-xs text-zinc-400">Verification Token</label>
+            <label className="block text-xs font-medium text-stone-700">Verification Token</label>
             <input
               type="text"
               required
               value={token}
               onChange={(e) => setToken(e.target.value)}
               placeholder="Paste verification token"
-              className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-md text-sm focus:outline-none focus:border-indigo-500"
+              className="w-full px-3 py-2 bg-white border border-stone-200 rounded-lg text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15"
             />
             <button
               type="submit"
-              className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2.5 px-4 rounded-md text-sm"
+              className="w-full bg-orange-600 hover:bg-orange-700 text-white font-medium py-2.5 px-4 rounded-lg text-sm shadow-xs transition-colors cursor-pointer"
             >
               Verify Email
             </button>
@@ -111,7 +115,7 @@ export default function VerifyEmailPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-zinc-950 text-zinc-400 flex items-center justify-center text-sm">
+        <div className="min-h-screen bg-stone-50 text-stone-500 flex items-center justify-center text-sm">
           Loading...
         </div>
       }

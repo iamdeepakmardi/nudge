@@ -3,7 +3,7 @@
 import { SubmitEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Mic } from "lucide-react";
+import { ArrowLeft, Mic } from "lucide-react";
 import { API_URL, saveAuthTokens } from "@/lib/api";
 
 export default function LoginPage() {
@@ -42,190 +42,225 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex items-center justify-center p-6">
-      <div className="w-full max-w-sm border border-zinc-800 bg-zinc-900/60 rounded-xl p-8">
-        <div className="flex items-center justify-center gap-2 font-semibold text-xl mb-2">
-          <Mic className="h-6 w-6 text-indigo-400" />
-          <span>Nudge</span>
-        </div>
-        <p className="text-sm text-zinc-400 text-center mb-6">
-          {mode === "login"
-            ? "Sign in to your account"
-            : mode === "forgot"
-              ? "Request a password reset"
-              : "Set a new password"}
-        </p>
+    <div className="min-h-screen bg-stone-50 text-stone-900 flex flex-col items-center justify-center p-6 relative">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(ellipse_60%_50%_at_50%_0%,rgba(234,88,12,0.08),transparent)]"
+      />
+      <div className="w-full max-w-sm relative">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 hover:text-stone-900 mb-4 transition-colors"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Back to home
+        </Link>
+        <div className="border border-stone-200 bg-white rounded-2xl p-8 shadow-sm">
+          <div className="flex items-center justify-center gap-2.5 font-semibold text-xl mb-2">
+            <span className="h-8 w-8 rounded-lg bg-orange-600 text-white flex items-center justify-center shadow-xs">
+              <Mic className="h-4 w-4" />
+            </span>
+            <span>Nudge</span>
+          </div>
+          <p className="text-sm text-stone-500 text-center mb-6">
+            {mode === "login"
+              ? "Sign in to your account"
+              : mode === "forgot"
+                ? "Request a password reset"
+                : "Set a new password"}
+          </p>
 
-        {mode === "login" && (
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs text-zinc-400 mb-1">Email</label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@company.com"
-                className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-md text-sm focus:outline-none focus:border-indigo-500"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-zinc-400 mb-1">Password</label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-md text-sm focus:outline-none focus:border-indigo-500"
-              />
-            </div>
+          {mode === "login" && (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-medium text-stone-700 mb-1.5">Email</label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@company.com"
+                  className="w-full px-3 py-2 bg-white border border-stone-200 rounded-lg text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-stone-700 mb-1.5">Password</label>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full px-3 py-2 bg-white border border-stone-200 rounded-lg text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15"
+                />
+              </div>
 
-            {error && <p className="text-xs text-red-400">{error}</p>}
-            {notice && <p className="text-xs text-emerald-400">{notice}</p>}
+              {error && (
+                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                  {error}
+                </p>
+              )}
+              {notice && (
+                <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                  {notice}
+                </p>
+              )}
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-medium py-2.5 px-4 rounded-md text-sm transition-colors"
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium py-2.5 px-4 rounded-lg text-sm shadow-xs transition-colors cursor-pointer"
+              >
+                {loading ? "Signing in..." : "Sign in"}
+              </button>
+
+              <div className="text-right">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError("");
+                    setNotice("");
+                    setMode("forgot");
+                  }}
+                  className="text-xs text-stone-500 hover:text-orange-600 font-medium cursor-pointer"
+                >
+                  Forgot password?
+                </button>
+              </div>
+            </form>
+          )}
+
+          {mode === "forgot" && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setError("");
+                setNotice("");
+                const res = await fetch(`${API_URL}/auth/forgot-password`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ email }),
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                  setError(data.error ?? "Failed to request reset");
+                  return;
+                }
+                if (data.resetToken) {
+                  setResetToken(data.resetToken);
+                  setNotice("Reset token generated. Enter your new password below.");
+                } else {
+                  setNotice("If that email exists, a reset link has been sent.");
+                }
+                setMode("reset");
+              }}
+              className="space-y-4"
             >
-              {loading ? "Signing in..." : "Sign in"}
-            </button>
-
-            <div className="text-right">
+              <div>
+                <label className="block text-xs font-medium text-stone-700 mb-1.5">Email</label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-stone-200 rounded-lg text-sm text-stone-900 focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15"
+                />
+              </div>
+              {error && (
+                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                  {error}
+                </p>
+              )}
+              <button
+                type="submit"
+                className="w-full bg-orange-600 hover:bg-orange-700 text-white font-medium py-2.5 px-4 rounded-lg text-sm shadow-xs transition-colors cursor-pointer"
+              >
+                Send reset token
+              </button>
               <button
                 type="button"
-                onClick={() => {
-                  setError("");
-                  setNotice("");
-                  setMode("forgot");
-                }}
-                className="text-xs text-zinc-400 hover:text-indigo-400"
+                onClick={() => setMode("login")}
+                className="w-full text-xs text-stone-500 hover:text-stone-900 font-medium cursor-pointer"
               >
-                Forgot password?
+                Back to sign in
               </button>
-            </div>
-          </form>
-        )}
+            </form>
+          )}
 
-        {mode === "forgot" && (
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setError("");
-              setNotice("");
-              const res = await fetch(`${API_URL}/auth/forgot-password`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ email }),
-              });
-              const data = await res.json();
-              if (!res.ok) {
-                setError(data.error ?? "Failed to request reset");
-                return;
-              }
-              if (data.resetToken) {
-                setResetToken(data.resetToken);
-                setNotice("Reset token generated. Enter your new password below.");
-              } else {
-                setNotice("If that email exists, a reset link has been sent.");
-              }
-              setMode("reset");
-            }}
-            className="space-y-4"
-          >
-            <div>
-              <label className="block text-xs text-zinc-400 mb-1">Email</label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-md text-sm"
-              />
-            </div>
-            {error && <p className="text-xs text-red-400">{error}</p>}
-            <button
-              type="submit"
-              className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2.5 px-4 rounded-md text-sm"
+          {mode === "reset" && (
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setError("");
+                const res = await fetch(`${API_URL}/auth/reset-password`, {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({ token: resetToken, newPassword }),
+                });
+                const data = await res.json();
+                if (!res.ok) {
+                  setError(data.error ?? "Reset failed");
+                  return;
+                }
+                setNotice("Password updated. You can now sign in.");
+                setMode("login");
+              }}
+              className="space-y-4"
             >
-              Send reset token
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("login")}
-              className="w-full text-xs text-zinc-400 hover:text-white"
-            >
-              Back to sign in
-            </button>
-          </form>
-        )}
+              <div>
+                <label className="block text-xs font-medium text-stone-700 mb-1.5">Reset Token</label>
+                <input
+                  type="text"
+                  required
+                  value={resetToken}
+                  onChange={(e) => setResetToken(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-stone-200 rounded-lg text-sm text-stone-900 focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-stone-700 mb-1.5">New Password</label>
+                <input
+                  type="password"
+                  required
+                  minLength={8}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  className="w-full px-3 py-2 bg-white border border-stone-200 rounded-lg text-sm text-stone-900 focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15"
+                />
+              </div>
+              {error && (
+                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                  {error}
+                </p>
+              )}
+              {notice && (
+                <p className="text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2">
+                  {notice}
+                </p>
+              )}
+              <button
+                type="submit"
+                className="w-full bg-orange-600 hover:bg-orange-700 text-white font-medium py-2.5 px-4 rounded-lg text-sm shadow-xs transition-colors cursor-pointer"
+              >
+                Reset password
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("login")}
+                className="w-full text-xs text-stone-500 hover:text-stone-900 font-medium cursor-pointer"
+              >
+                Back to sign in
+              </button>
+            </form>
+          )}
 
-        {mode === "reset" && (
-          <form
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setError("");
-              const res = await fetch(`${API_URL}/auth/reset-password`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ token: resetToken, newPassword }),
-              });
-              const data = await res.json();
-              if (!res.ok) {
-                setError(data.error ?? "Reset failed");
-                return;
-              }
-              setNotice("Password updated. You can now sign in.");
-              setMode("login");
-            }}
-            className="space-y-4"
-          >
-            <div>
-              <label className="block text-xs text-zinc-400 mb-1">Reset Token</label>
-              <input
-                type="text"
-                required
-                value={resetToken}
-                onChange={(e) => setResetToken(e.target.value)}
-                className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-md text-sm"
-              />
-            </div>
-            <div>
-              <label className="block text-xs text-zinc-400 mb-1">New Password</label>
-              <input
-                type="password"
-                required
-                minLength={8}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                className="w-full px-3 py-2 bg-zinc-950 border border-zinc-800 rounded-md text-sm"
-              />
-            </div>
-            {error && <p className="text-xs text-red-400">{error}</p>}
-            {notice && <p className="text-xs text-emerald-400">{notice}</p>}
-            <button
-              type="submit"
-              className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-medium py-2.5 px-4 rounded-md text-sm"
-            >
-              Reset password
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("login")}
-              className="w-full text-xs text-zinc-400 hover:text-white"
-            >
-              Back to sign in
-            </button>
-          </form>
-        )}
-
-        <p className="text-xs text-zinc-500 text-center mt-6">
-          Don&apos;t have an account?{" "}
-          <Link href="/signup" className="text-indigo-400 hover:underline">
-            Sign up
-          </Link>
-        </p>
+          <p className="text-xs text-stone-500 text-center mt-6">
+            Don&apos;t have an account?{" "}
+            <Link href="/signup" className="text-orange-600 hover:text-orange-700 font-medium hover:underline">
+              Sign up
+            </Link>
+          </p>
+        </div>
       </div>
     </div>
   );
