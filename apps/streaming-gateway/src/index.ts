@@ -2,12 +2,18 @@ import http from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import { connect, StringCodec } from "nats";
 import jwt from "jsonwebtoken";
+import client from "prom-client";
 import { resolveMeetingAccess } from "@nudge/db";
 import { initObservability } from "@nudge/observability";
 import { TranscriptSegmentSchema, type TranscriptSegment } from "@nudge/types";
 
 const obs = initObservability({ serviceName: "streaming-gateway" });
 const logger = obs.logger;
+const activeConnectionsGauge = new client.Gauge({
+  name: "websocket_connections_active",
+  help: "Number of active authenticated WebSocket connections",
+  registers: [obs.registry],
+});
 const PORT = Number(process.env.PORT ?? 4001);
 const NATS_URL = process.env.NATS_URL ?? "nats://localhost:4222";
 const JWT_SECRET = process.env.JWT_SECRET;
@@ -79,9 +85,11 @@ wss.on("connection", async (ws, req) => {
 
   if (!rooms.has(meetingId)) rooms.set(meetingId, new Set());
   rooms.get(meetingId)!.add(ws);
+  activeConnectionsGauge.inc();
   logger.info({ meetingId, userId, clients: rooms.get(meetingId)!.size }, "client connected");
 
   ws.on("close", () => {
+    activeConnectionsGauge.dec();
     const room = rooms.get(meetingId);
     if (room) {
       room.delete(ws);
