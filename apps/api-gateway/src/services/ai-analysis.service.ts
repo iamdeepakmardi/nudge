@@ -1,4 +1,5 @@
 import { prisma } from "@nudge/db";
+import { publishNatsEvent } from "../events/nats.js";
 import { env } from "../lib/env.js";
 import type { TranscriptSegmentDto } from "./transcription.service.js";
 
@@ -35,6 +36,8 @@ export async function runAiAnalysisAndPersist(payload: AnalyzeJobPayload): Promi
   const analysis = (await aiResp.json()) as {
     summary?: string[];
     decisions?: string[];
+    sentiment_score?: number;
+    sentiment_label?: string;
     action_items?: Array<{ owner: string; task: string; deadline: string }>;
   };
 
@@ -49,6 +52,10 @@ export async function runAiAnalysisAndPersist(payload: AnalyzeJobPayload): Promi
     totals.set(seg.speaker, (totals.get(seg.speaker) ?? 0) + dur);
   }
   const grandTotal = Array.from(totals.values()).reduce((a, b) => a + b, 0) || 1;
+  const participants = Array.from(totals.entries()).map(([name, dur]) => ({
+    name,
+    talkPct: Math.round((dur / grandTotal) * 100),
+  }));
 
   await prisma.$transaction([
     prisma.participant.deleteMany({ where: { meetingId } }),
@@ -58,12 +65,12 @@ export async function runAiAnalysisAndPersist(payload: AnalyzeJobPayload): Promi
       data: {
         status: "completed",
         aiSummary: summaryLines || "Meeting processed.",
+        decisions: analysis.decisions ?? [],
+        ...(typeof analysis.sentiment_score === "number" ? { sentimentScore: analysis.sentiment_score } : {}),
+        ...(analysis.sentiment_label ? { sentimentLabel: analysis.sentiment_label } : {}),
         endedAt: new Date(),
         participants: {
-          create: Array.from(totals.entries()).map(([name, dur]) => ({
-            name,
-            talkPct: Math.round((dur / grandTotal) * 100),
-          })),
+          create: participants,
         },
         actionItems: {
           create: (analysis.action_items ?? []).map((item) => ({
@@ -75,4 +82,14 @@ export async function runAiAnalysisAndPersist(payload: AnalyzeJobPayload): Promi
       },
     }),
   ]);
+
+  await publishNatsEvent("ai.complete", {
+    meetingId,
+    summary: summaryLines || "Meeting processed.",
+    decisions: analysis.decisions ?? [],
+    ...(typeof analysis.sentiment_score === "number" ? { sentimentScore: analysis.sentiment_score } : {}),
+    ...(analysis.sentiment_label ? { sentimentLabel: analysis.sentiment_label } : {}),
+    actionItems: analysis.action_items ?? [],
+    participants,
+  });
 }

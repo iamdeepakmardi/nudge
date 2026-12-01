@@ -51,27 +51,31 @@ export async function requestTranscription(meetingId: string, req: Request): Pro
       );
     } else {
       const body = (req.body ?? {}) as { mode?: string; audioBase64?: string; filename?: string; mimeType?: string };
-      if (body.mode === "upload" && body.audioBase64) {
-        const buffer = Buffer.from(body.audioBase64, "base64");
-        const form = new FormData();
-        form.append("file", new Blob([buffer], { type: body.mimeType ?? "audio/webm" }), body.filename ?? "recording.webm");
-        transcribeResp = await fetch(
-          `${env.TRANSCRIPTION_SERVICE_URL}/transcribe/file?meeting_id=${encodeURIComponent(meetingId)}`,
-          { method: "POST", body: form }
-        );
-      } else {
-        transcribeResp = await fetch(
-          `${env.TRANSCRIPTION_SERVICE_URL}/transcribe/demo?meeting_id=${encodeURIComponent(meetingId)}`,
-          { method: "POST" }
+      if (!body.audioBase64) {
+        throw new TranscriptionServiceError(
+          "Audio file or audioBase64 is required for real transcription.",
+          400
         );
       }
+      const buffer = Buffer.from(body.audioBase64, "base64");
+      const form = new FormData();
+      form.append("file", new Blob([buffer], { type: body.mimeType ?? "audio/webm" }), body.filename ?? "recording.webm");
+      transcribeResp = await fetch(
+        `${env.TRANSCRIPTION_SERVICE_URL}/transcribe/file?meeting_id=${encodeURIComponent(meetingId)}`,
+        { method: "POST", body: form }
+      );
     }
-  } catch {
+  } catch (err) {
+    if (err instanceof TranscriptionServiceError) throw err;
     throw new TranscriptionServiceError("Transcription service unavailable", 502);
   }
 
   if (!transcribeResp.ok) {
-    throw new TranscriptionServiceError("Transcription failed", 502);
+    const errBody = (await transcribeResp.json().catch(() => ({}))) as { detail?: string; error?: string };
+    throw new TranscriptionServiceError(
+      errBody.detail ?? errBody.error ?? "Transcription failed",
+      transcribeResp.status >= 400 && transcribeResp.status < 600 ? transcribeResp.status : 502
+    );
   }
 
   const transcribed = (await transcribeResp.json()) as { segments?: TranscriptSegmentDto[] };
