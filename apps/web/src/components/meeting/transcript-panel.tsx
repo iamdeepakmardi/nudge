@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { apiFetch } from "@/lib/api";
+import { useRenameSpeaker, useUpdateTranscriptSegment } from "@/hooks/use-meetings";
+import { meetingsApi } from "@/lib/api";
 import type { TranscriptSegment } from "@nudge/types";
 import { Check, Download, Pencil, Search, X } from "lucide-react";
 import { formatTimeMs } from "./types";
@@ -10,24 +11,20 @@ interface TranscriptPanelProps {
   meetingId: string;
   meetingTitle: string;
   segments: TranscriptSegment[];
-  setSegments: React.Dispatch<React.SetStateAction<TranscriptSegment[]>>;
   interim: TranscriptSegment | null;
   canEdit: boolean;
   hasAudio: boolean;
   onSeekToMs: (ms: number) => void;
-  onReload: () => Promise<void>;
 }
 
 export function TranscriptPanel({
   meetingId,
   meetingTitle,
   segments,
-  setSegments,
   interim,
   canEdit,
   hasAudio,
   onSeekToMs,
-  onReload,
 }: TranscriptPanelProps) {
   const [transcriptQuery, setTranscriptQuery] = useState("");
   const [speakerFilter, setSpeakerFilter] = useState("all");
@@ -36,40 +33,28 @@ export function TranscriptPanel({
   const [renameFrom, setRenameFrom] = useState("");
   const [renameTo, setRenameTo] = useState("");
 
+  const updateSegmentMutation = useUpdateTranscriptSegment(meetingId);
+  const renameSpeakerMutation = useRenameSpeaker(meetingId);
+
   async function saveSegmentEdit(segmentId: string) {
     if (!editingSegText.trim()) return;
-    const res = await apiFetch(`/api/meetings/${meetingId}/transcript/segments/${segmentId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: editingSegText.trim() }),
-    });
-    if (res.ok) {
-      setSegments((prev) =>
-        prev.map((s) => (s.id === segmentId ? { ...s, text: editingSegText.trim() } : s))
-      );
-      setEditingSegId(null);
-    }
+    await updateSegmentMutation.mutateAsync({ segmentId, text: editingSegText.trim() });
+    setEditingSegId(null);
   }
 
   async function handleRenameSpeaker(e: React.FormEvent) {
     e.preventDefault();
     if (!renameFrom.trim() || !renameTo.trim()) return;
-    const res = await apiFetch(`/api/meetings/${meetingId}/transcript/speakers/rename`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ oldSpeaker: renameFrom.trim(), newSpeaker: renameTo.trim() }),
+    await renameSpeakerMutation.mutateAsync({
+      oldSpeaker: renameFrom.trim(),
+      newSpeaker: renameTo.trim(),
     });
-    if (res.ok) {
-      setRenameFrom("");
-      setRenameTo("");
-      await onReload();
-    }
+    setRenameFrom("");
+    setRenameTo("");
   }
 
   async function exportTranscript(format: "txt" | "json" | "srt" | "vtt") {
-    const res = await apiFetch(`/api/meetings/${meetingId}/transcript/export?format=${format}`);
-    if (!res.ok) return;
-    const blob = await res.blob();
+    const blob = await meetingsApi.exportTranscriptBlob(meetingId, format);
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;

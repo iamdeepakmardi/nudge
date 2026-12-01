@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Mic, XCircle } from "lucide-react";
-import { API_URL } from "@/lib/api";
+import { ApiError, authApi } from "@/lib/api";
 
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
@@ -19,22 +19,12 @@ function VerifyEmailContent() {
     setStatus("verifying");
     setMessage("");
     try {
-      const res = await fetch(`${API_URL}/auth/verify-email`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ token: rawToken }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setStatus("error");
-        setMessage(data.error ?? "Verification failed");
-        return;
-      }
+      await authApi.verifyEmail(rawToken);
       setStatus("success");
       setMessage("Your email has been verified.");
-    } catch {
+    } catch (err) {
       setStatus("error");
-      setMessage("Could not reach API server");
+      setMessage(err instanceof ApiError ? err.message : "Could not reach API server");
     }
   }
 

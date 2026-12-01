@@ -1,7 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { apiFetch } from "@/lib/api";
+import { useRef } from "react";
+import {
+  useAnalyzeMeeting,
+  useJoinBot,
+  useLeaveBot,
+  useTranscribeUpload,
+} from "@/hooks/use-meetings";
+import { ApiError } from "@/lib/api";
 import { Bot, Mic, MicOff, RefreshCw, Upload } from "lucide-react";
 import { MeetingDetail, WorkspaceRole, formatTimeMs } from "./types";
 
@@ -17,7 +23,6 @@ interface MeetingHeaderProps {
   elapsedSec: number;
   startCapture: () => Promise<void>;
   stopCapture: () => void;
-  onReload: () => Promise<void>;
   onError: (msg: string | null) => void;
 }
 
@@ -33,34 +38,30 @@ export function MeetingHeader({
   elapsedSec,
   startCapture,
   stopCapture,
-  onReload,
   onError,
 }: MeetingHeaderProps) {
-  const [processing, setProcessing] = useState(false);
-  const [analyzing, setAnalyzing] = useState(false);
-  const [botBusy, setBotBusy] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const analyzeMutation = useAnalyzeMeeting(meetingId);
+  const transcribeMutation = useTranscribeUpload(meetingId);
+  const joinBotMutation = useJoinBot(meetingId);
+  const leaveBotMutation = useLeaveBot(meetingId);
+
+  const analyzing = analyzeMutation.isPending;
+  const processing = transcribeMutation.isPending;
+  const botBusy = joinBotMutation.isPending || leaveBotMutation.isPending;
 
   async function rerunAnalysis() {
-    setAnalyzing(true);
     onError(null);
     try {
-      const res = await apiFetch(`/api/meetings/${meetingId}/analyze`, { method: "POST" });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        onError(data.error ?? "AI analysis failed");
-        return;
-      }
-      await onReload();
-    } finally {
-      setAnalyzing(false);
+      await analyzeMutation.mutateAsync();
+    } catch (err) {
+      onError(err instanceof ApiError ? err.message : "AI analysis failed");
     }
   }
 
   async function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    setProcessing(true);
     onError(null);
     try {
       const arrayBuffer = await file.arrayBuffer();
@@ -70,51 +71,29 @@ export function MeetingHeader({
         binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
       }
       const audioBase64 = btoa(binary);
-
-      const res = await apiFetch(`/api/meetings/${meetingId}/transcribe`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ mode: "upload", audioBase64, filename: file.name }),
+      await transcribeMutation.mutateAsync({
+        mode: "upload",
+        audioBase64,
+        filename: file.name,
       });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        onError(data.error ?? "Audio upload failed");
-        return;
-      }
-      await onReload();
+    } catch (err) {
+      onError(err instanceof ApiError ? err.message : "Audio upload failed");
     } finally {
-      setProcessing(false);
       e.target.value = "";
     }
   }
 
   async function joinBot() {
-    setBotBusy(true);
     onError(null);
     try {
-      const res = await apiFetch(`/api/meetings/${meetingId}/bot/join`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        onError(data.error ?? "Failed to launch meeting bot");
-      }
-      await onReload();
-    } finally {
-      setBotBusy(false);
+      await joinBotMutation.mutateAsync();
+    } catch (err) {
+      onError(err instanceof ApiError ? err.message : "Failed to launch meeting bot");
     }
   }
 
   async function leaveBot() {
-    setBotBusy(true);
-    try {
-      await apiFetch(`/api/meetings/${meetingId}/bot/leave`, { method: "POST" });
-      await onReload();
-    } finally {
-      setBotBusy(false);
-    }
+    await leaveBotMutation.mutateAsync().catch(() => {});
   }
 
   const botActive =

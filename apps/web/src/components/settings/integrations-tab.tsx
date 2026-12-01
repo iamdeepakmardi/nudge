@@ -1,26 +1,26 @@
 "use client";
 
 import { useState } from "react";
-import { apiFetch } from "@/lib/api";
+import {
+  useDeleteIntegration,
+  useDisconnectCalendar,
+  useSaveIntegration,
+  useTestIntegration,
+} from "@/hooks/use-settings";
+import { ApiError, calendarApi } from "@/lib/api";
 import { IntegrationRecord, SETTINGS_INPUT_CLASS } from "./types";
 
 interface IntegrationsTabProps {
   activeWorkspaceId: string | null;
   integrations: Record<string, IntegrationRecord>;
-  setIntegrations: React.Dispatch<React.SetStateAction<Record<string, IntegrationRecord>>>;
   calendarConnected: boolean;
-  setCalendarConnected: (connected: boolean) => void;
-  onReload: () => Promise<void>;
   onStatus: (msg: string) => void;
 }
 
 export function IntegrationsSettingsTab({
   activeWorkspaceId,
   integrations,
-  setIntegrations,
   calendarConnected,
-  setCalendarConnected,
-  onReload,
   onStatus,
 }: IntegrationsTabProps) {
   const [slackWebhook, setSlackWebhook] = useState(integrations.slack?.webhookUrl ?? "");
@@ -32,57 +32,45 @@ export function IntegrationsSettingsTab({
     integrations.hubspot?.config?.hubspotAccessToken ?? ""
   );
 
+  const saveIntegrationMutation = useSaveIntegration(activeWorkspaceId);
+  const testIntegrationMutation = useTestIntegration(activeWorkspaceId);
+  const deleteIntegrationMutation = useDeleteIntegration(activeWorkspaceId);
+  const disconnectCalendarMutation = useDisconnectCalendar();
+
   async function saveIntegration(
     provider: "slack" | "notion" | "hubspot",
     payload: { enabled: boolean; webhookUrl?: string | null; config?: Record<string, string> }
   ) {
-    const res = await apiFetch(`/api/integrations/${provider}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        ...payload,
-        ...(activeWorkspaceId ? { workspaceId: activeWorkspaceId } : {}),
-      }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      setIntegrations((prev) => ({ ...prev, [provider]: data.integration }));
-      onStatus(`${provider} settings saved.`);
-    }
+    await saveIntegrationMutation.mutateAsync({ provider, ...payload });
+    onStatus(`${provider} settings saved.`);
   }
 
   async function testIntegration(provider: "slack" | "notion" | "hubspot") {
-    const wsQuery = activeWorkspaceId ? `?workspaceId=${encodeURIComponent(activeWorkspaceId)}` : "";
-    const res = await apiFetch(`/api/integrations/${provider}/test${wsQuery}`, { method: "POST" });
-    const data = await res.json().catch(() => ({}));
-    onStatus(data.message ?? data.error ?? `Test completed for ${provider}`);
-    await onReload();
-  }
-
-  async function deleteIntegration(provider: "slack" | "notion" | "hubspot") {
-    const wsQuery = activeWorkspaceId ? `?workspaceId=${encodeURIComponent(activeWorkspaceId)}` : "";
-    const res = await apiFetch(`/api/integrations/${provider}${wsQuery}`, { method: "DELETE" });
-    if (res.ok) {
-      onStatus(`${provider} disconnected.`);
-      await onReload();
+    try {
+      const data = await testIntegrationMutation.mutateAsync(provider);
+      onStatus(data.message ?? `Test completed for ${provider}`);
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : `Test completed for ${provider}`);
     }
   }
 
+  async function deleteIntegration(provider: "slack" | "notion" | "hubspot") {
+    await deleteIntegrationMutation.mutateAsync(provider);
+    onStatus(`${provider} disconnected.`);
+  }
+
   async function connectGoogleCalendar() {
-    const res = await apiFetch("/api/calendar/auth-url");
-    if (!res.ok) return;
-    const data = await res.json();
+    const data = await calendarApi.authUrl();
     if (data.codeVerifier) sessionStorage.setItem("nudge_pkce_verifier", data.codeVerifier);
     if (data.state) sessionStorage.setItem("nudge_oauth_state", data.state);
     if (data.url) window.location.assign(data.url);
   }
 
   async function disconnectGoogleCalendar() {
-    const res = await apiFetch("/api/calendar/connection", { method: "DELETE" });
-    if (res.ok) {
-      setCalendarConnected(false);
+    try {
+      await disconnectCalendarMutation.mutateAsync();
       onStatus("Google Calendar disconnected.");
-    } else {
+    } catch {
       onStatus("Failed to disconnect Google Calendar.");
     }
   }

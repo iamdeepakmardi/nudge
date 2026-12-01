@@ -3,26 +3,25 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
+import { useQueryClient } from "@tanstack/react-query";
 import { AppShell } from "@/components/app-shell";
 import { useWorkspace } from "@/components/workspace-context";
 import { ActionItemsPanel } from "@/components/meeting/action-items-panel";
 import { MeetingHeader } from "@/components/meeting/meeting-header";
 import { ParticipantsPanel } from "@/components/meeting/participants-panel";
 import { TranscriptPanel } from "@/components/meeting/transcript-panel";
-import { MeetingDetail, WorkspaceRole } from "@/components/meeting/types";
-import { WS_URL, apiFetch } from "@/lib/api";
+import { queryKeys } from "@/hooks/query-keys";
+import { useMeetingDetail, useMeetingTranscript } from "@/hooks/use-meetings";
+import { WS_URL, meetingsApi } from "@/lib/api";
 import { useLiveAudioCapture } from "@/lib/use-live-audio";
 import type { TranscriptSegment } from "@nudge/types";
 import { ArrowLeft } from "lucide-react";
 
 function MeetingDetailContent() {
   const { id } = useParams<{ id: string }>();
+  const queryClient = useQueryClient();
   const { workspaces } = useWorkspace();
-  const [meeting, setMeeting] = useState<MeetingDetail | null>(null);
-  const [role, setRole] = useState<WorkspaceRole | null>(null);
-  const [segments, setSegments] = useState<TranscriptSegment[]>([]);
   const [interim, setInterim] = useState<TranscriptSegment | null>(null);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [audioObjectUrl, setAudioObjectUrl] = useState<string | null>(null);
   const [wsStatus, setWsStatus] = useState<
@@ -31,35 +30,28 @@ function MeetingDetailContent() {
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const loadMeeting = useCallback(async () => {
-    if (!id) return;
-    const [meetingRes, transcriptRes] = await Promise.all([
-      apiFetch(`/api/meetings/${id}`),
-      apiFetch(`/api/meetings/${id}/transcript`),
-    ]);
+  const detailQuery = useMeetingDetail(id);
+  const transcriptQuery = useMeetingTranscript(id);
 
-    if (meetingRes.ok) {
-      const data = await meetingRes.json();
-      setMeeting(data?.meeting ?? null);
-      setRole(data?.role ?? null);
-    }
-    if (transcriptRes.ok) {
-      const tData = await transcriptRes.json();
-      if (Array.isArray(tData?.segments)) {
-        setSegments(tData.segments);
-      }
-    }
-    setLoading(false);
-  }, [id]);
+  const meeting = detailQuery.data?.meeting ?? null;
+  const role = detailQuery.data?.role ?? null;
+  const segments = transcriptQuery.data?.segments ?? [];
+  const loading = detailQuery.isLoading;
+
+  const invalidateMeeting = useCallback(() => {
+    if (!id) return;
+    void queryClient.invalidateQueries({ queryKey: queryKeys.meetings.detail(id) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.meetings.transcript(id) });
+  }, [id, queryClient]);
 
   useEffect(() => {
     if (!id || !meeting?.recordingUrl) return;
     let active = true;
     let objUrl: string | null = null;
-    apiFetch(`/api/meetings/${id}/recording`)
-      .then((res) => (res.ok ? res.blob() : null))
+    meetingsApi
+      .getRecordingBlob(id)
       .then((blob) => {
-        if (!active || !blob) return;
+        if (!active) return;
         objUrl = URL.createObjectURL(blob);
         setAudioObjectUrl(objUrl);
       })
@@ -70,24 +62,29 @@ function MeetingDetailContent() {
     };
   }, [id, meeting?.recordingUrl]);
 
-  const handleLiveSegment = useCallback((segment: TranscriptSegment) => {
-    if (segment.isFinal) {
-      setSegments((prev) => (prev.some((s) => s.id === segment.id) ? prev : [...prev, segment]));
-      setInterim(null);
-    } else {
-      setInterim(segment);
-    }
-  }, []);
+  const handleLiveSegment = useCallback(
+    (segment: TranscriptSegment) => {
+      if (segment.isFinal) {
+        queryClient.setQueryData<{ segments: TranscriptSegment[] }>(
+          queryKeys.meetings.transcript(id),
+          (prev) => {
+            const existing = prev?.segments ?? [];
+            if (existing.some((s) => s.id === segment.id)) return prev;
+            return { segments: [...existing, segment] };
+          }
+        );
+        setInterim(null);
+      } else {
+        setInterim(segment);
+      }
+    },
+    [id, queryClient]
+  );
 
   const { recording, uploadingRecording, elapsedSec, micError, startCapture, stopCapture } =
     useLiveAudioCapture(id, handleLiveSegment, () => {
-      setTimeout(() => void loadMeeting(), 1200);
+      setTimeout(invalidateMeeting, 1200);
     });
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadMeeting().catch(() => setLoading(false));
-  }, [loadMeeting]);
 
   useEffect(() => {
     if (!id) return;
@@ -109,7 +106,7 @@ function MeetingDetailContent() {
           return;
         }
         if (msg.type === "ai.complete" || msg.type === "bot.status" || msg.type === "ai.failed") {
-          void loadMeeting();
+          invalidateMeeting();
           return;
         }
         if (msg.type === "transcript.chunk" && msg.payload) {
@@ -133,7 +130,7 @@ function MeetingDetailContent() {
       if (timer) clearTimeout(timer);
       ws?.close();
     };
-  }, [id, loadMeeting, handleLiveSegment]);
+  }, [id, invalidateMeeting, handleLiveSegment]);
 
   function seekToMs(ms: number) {
     const audio = audioRef.current;
@@ -191,7 +188,6 @@ function MeetingDetailContent() {
             elapsedSec={elapsedSec}
             startCapture={startCapture}
             stopCapture={stopCapture}
-            onReload={loadMeeting}
             onError={setError}
           />
 
@@ -242,19 +238,16 @@ function MeetingDetailContent() {
                 actionItems={meeting.actionItems}
                 workspacePeople={workspacePeople}
                 canEdit={canEdit}
-                onReload={loadMeeting}
               />
 
               <TranscriptPanel
                 meetingId={id}
                 meetingTitle={meeting.title}
                 segments={segments}
-                setSegments={setSegments}
                 interim={interim}
                 canEdit={canEdit}
                 hasAudio={Boolean(audioObjectUrl)}
                 onSeekToMs={seekToMs}
-                onReload={loadMeeting}
               />
             </div>
 

@@ -4,7 +4,7 @@ import { SubmitEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Mic } from "lucide-react";
-import { API_URL, saveAuthTokens } from "@/lib/api";
+import { ApiError, authApi, saveAuthTokens } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -22,20 +22,11 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error ?? "Login failed");
-        return;
-      }
+      const data = await authApi.login({ email, password });
       saveAuthTokens(data.token, data.refreshToken);
       router.push("/dashboard");
-    } catch {
-      setError("Could not reach API server");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not reach API server");
     } finally {
       setLoading(false);
     }
@@ -136,23 +127,18 @@ export default function LoginPage() {
                 e.preventDefault();
                 setError("");
                 setNotice("");
-                const res = await fetch(`${API_URL}/auth/forgot-password`, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ email }),
-                });
-                const data = await res.json();
-                if (!res.ok) {
-                  setError(data.error ?? "Failed to request reset");
-                  return;
+                try {
+                  const data = await authApi.forgotPassword(email);
+                  if (data.resetToken) {
+                    setResetToken(data.resetToken);
+                    setNotice("Reset token generated. Enter your new password below.");
+                  } else {
+                    setNotice("If that email exists, a reset link has been sent.");
+                  }
+                  setMode("reset");
+                } catch (err) {
+                  setError(err instanceof ApiError ? err.message : "Failed to request reset");
                 }
-                if (data.resetToken) {
-                  setResetToken(data.resetToken);
-                  setNotice("Reset token generated. Enter your new password below.");
-                } else {
-                  setNotice("If that email exists, a reset link has been sent.");
-                }
-                setMode("reset");
               }}
               className="space-y-4"
             >
@@ -192,18 +178,13 @@ export default function LoginPage() {
               onSubmit={async (e) => {
                 e.preventDefault();
                 setError("");
-                const res = await fetch(`${API_URL}/auth/reset-password`, {
-                  method: "POST",
-                  headers: { "Content-Type": "application/json" },
-                  body: JSON.stringify({ token: resetToken, newPassword }),
-                });
-                const data = await res.json();
-                if (!res.ok) {
-                  setError(data.error ?? "Reset failed");
-                  return;
+                try {
+                  await authApi.resetPassword({ token: resetToken, newPassword });
+                  setNotice("Password updated. You can now sign in.");
+                  setMode("login");
+                } catch (err) {
+                  setError(err instanceof ApiError ? err.message : "Reset failed");
                 }
-                setNotice("Password updated. You can now sign in.");
-                setMode("login");
               }}
               className="space-y-4"
             >

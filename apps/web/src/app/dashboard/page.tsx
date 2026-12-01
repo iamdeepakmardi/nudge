@@ -1,103 +1,66 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { CalendarEventsCard } from "@/components/dashboard/calendar-events-card";
 import { DeleteMeetingModal } from "@/components/dashboard/delete-meeting-modal";
 import { MeetingsList } from "@/components/dashboard/meetings-list";
-import {
-  CalendarEvent,
-  DashboardMeeting,
-  STATUSES,
-  SearchMatch,
-} from "@/components/dashboard/types";
+import { DashboardMeeting, STATUSES } from "@/components/dashboard/types";
 import { useWorkspace } from "@/components/workspace-context";
-import { apiFetch } from "@/lib/api";
+import {
+  useCreateMeeting,
+  useDeleteMeeting,
+  useMeetingSearch,
+  useMeetings,
+} from "@/hooks/use-meetings";
+import { useCalendarEvents } from "@/hooks/use-settings";
 import { Plus, Search } from "lucide-react";
 
 function DashboardContent() {
   const { workspaces, activeWorkspaceId } = useWorkspace();
-  const [meetings, setMeetings] = useState<DashboardMeeting[]>([]);
-  const [searchMatches, setSearchMatches] = useState<SearchMatch[] | null>(null);
-  const [calendarEvents, setCalendarEvents] = useState<CalendarEvent[]>([]);
   const [workspaceFilter, setWorkspaceFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<(typeof STATUSES)[number]>("all");
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(1);
   const [title, setTitle] = useState("");
   const [meetingUrl, setMeetingUrl] = useState("");
-  const [creating, setCreating] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<DashboardMeeting | null>(null);
-  const [deleting, setDeleting] = useState(false);
 
-  const loadMeetings = useCallback(
-    async (q: string, status: string, workspaceId: string, currentPage: number) => {
-      const params = new URLSearchParams();
-      if (q) params.set("q", q);
-      if (status !== "all") params.set("status", status);
-      if (workspaceId !== "all") params.set("workspaceId", workspaceId);
-      params.set("page", String(currentPage));
-      params.set("limit", "12");
+  const meetingsQuery = useMeetings({
+    q: query,
+    status: statusFilter,
+    workspaceId: workspaceFilter,
+    page,
+    limit: 12,
+  });
+  const searchQuery = useMeetingSearch({
+    q: query,
+    status: statusFilter,
+    workspaceId: workspaceFilter,
+  });
+  const calendarQuery = useCalendarEvents();
+  const createMeetingMutation = useCreateMeeting();
+  const deleteMeetingMutation = useDeleteMeeting();
 
-      const res = await apiFetch(`/api/meetings?${params.toString()}`);
-      if (res.ok) {
-        const data = await res.json();
-        setMeetings(data.meetings ?? []);
-        setTotalPages(data.pagination?.totalPages ?? 1);
-      }
-
-      if (q.trim().length >= 2) {
-        const ftsParams = new URLSearchParams({ q: q.trim() });
-        if (status !== "all") ftsParams.set("status", status);
-        if (workspaceId !== "all") ftsParams.set("workspaceId", workspaceId);
-        const ftsRes = await apiFetch(`/api/meetings/search?${ftsParams.toString()}`);
-        if (ftsRes.ok) {
-          const ftsData = await ftsRes.json();
-          setSearchMatches(ftsData.meetings ?? []);
-        }
-      } else {
-        setSearchMatches(null);
-      }
-    },
-    []
-  );
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadMeetings(query, statusFilter, workspaceFilter, page);
-  }, [query, statusFilter, workspaceFilter, page, loadMeetings]);
-
-  useEffect(() => {
-    apiFetch("/api/calendar/events")
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (Array.isArray(data?.events)) setCalendarEvents(data.events);
-      })
-      .catch(() => {});
-  }, []);
+  const meetings = meetingsQuery.data?.meetings ?? [];
+  const totalPages = meetingsQuery.data?.pagination?.totalPages ?? 1;
+  const searchMatches =
+    query.trim().length >= 2 ? (searchQuery.data?.meetings ?? null) : null;
+  const calendarEvents = Array.isArray(calendarQuery.data?.events)
+    ? calendarQuery.data.events
+    : [];
+  const creating = createMeetingMutation.isPending;
+  const deleting = deleteMeetingMutation.isPending;
 
   async function createMeeting(meetingTitle: string, url: string) {
-    setCreating(true);
-    try {
-      const res = await apiFetch("/api/meetings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title: meetingTitle,
-          meetingUrl: url,
-          ...(activeWorkspaceId ? { workspaceId: activeWorkspaceId } : {}),
-        }),
-      });
-      if (res.ok) {
-        setTitle("");
-        setMeetingUrl("");
-        await loadMeetings(query, statusFilter, workspaceFilter, page);
-      }
-    } finally {
-      setCreating(false);
-    }
+    await createMeetingMutation.mutateAsync({
+      title: meetingTitle,
+      meetingUrl: url,
+      ...(activeWorkspaceId ? { workspaceId: activeWorkspaceId } : {}),
+    });
+    setTitle("");
+    setMeetingUrl("");
   }
 
   async function handleCreate(e: React.FormEvent) {
@@ -106,16 +69,8 @@ function DashboardContent() {
   }
 
   async function deleteMeeting(meetingId: string) {
-    setDeleting(true);
-    try {
-      const res = await apiFetch(`/api/meetings/${meetingId}`, { method: "DELETE" });
-      if (res.ok) {
-        setDeleteTarget(null);
-        await loadMeetings(query, statusFilter, workspaceFilter, page);
-      }
-    } finally {
-      setDeleting(false);
-    }
+    await deleteMeetingMutation.mutateAsync(meetingId);
+    setDeleteTarget(null);
   }
 
   return (
@@ -242,7 +197,6 @@ function DashboardContent() {
         page={page}
         totalPages={totalPages}
         onPageChange={setPage}
-        onReload={() => loadMeetings(query, statusFilter, workspaceFilter, page)}
         onDeleteRequest={setDeleteTarget}
       />
 

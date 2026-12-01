@@ -13,21 +13,15 @@ import {
   Menu,
   X,
 } from "lucide-react";
-import { apiFetch, clearAuthTokens } from "@/lib/api";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCurrentUser, useResendVerification } from "@/hooks/use-auth";
+import { authApi, clearAuthTokens } from "@/lib/api";
 import { WorkspaceProvider, useWorkspace } from "@/components/workspace-context";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
-
-interface AuthUser {
-  id: string;
-  name: string;
-  email: string;
-  plan: "free" | "pro" | "team";
-  emailVerified?: boolean;
-}
 
 function WorkspaceSwitcher() {
   const { workspaces, activeWorkspaceId, setActiveWorkspaceId } = useWorkspace();
@@ -111,62 +105,43 @@ function SidebarContent({
 function AppShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [checking, setChecking] = useState(true);
-  const [resending, setResending] = useState(false);
+  const queryClient = useQueryClient();
+  const [hasToken] = useState(
+    () => typeof window !== "undefined" && Boolean(localStorage.getItem("nudge_token"))
+  );
+  const { data: meData, isLoading, isError } = useCurrentUser(hasToken);
+  const resendMutation = useResendVerification();
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
+  const user = meData?.user ?? null;
+
   useEffect(() => {
-    const token = localStorage.getItem("nudge_token");
-    if (!token) {
+    if (!hasToken || isError) {
       clearAuthTokens();
       router.replace("/login");
-      return;
     }
-
-    apiFetch("/auth/me")
-      .then((res) => {
-        if (!res.ok) throw new Error("Unauthorized");
-        return res.json();
-      })
-      .then((data) => {
-        setUser(data.user);
-        setChecking(false);
-      })
-      .catch(() => {
-        clearAuthTokens();
-        router.replace("/login");
-      });
-  }, [router]);
+  }, [hasToken, isError, router]);
 
   async function handleLogout() {
     const refreshToken = localStorage.getItem("nudge_refresh_token") ?? undefined;
-    await apiFetch("/auth/logout", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ refreshToken }),
-    }).catch(() => {});
+    await authApi.logout(refreshToken).catch(() => {});
     clearAuthTokens();
+    queryClient.clear();
     router.replace("/login");
   }
 
   async function resendVerification() {
-    setResending(true);
     setVerifyNotice(null);
     try {
-      const res = await apiFetch("/auth/resend-verification", { method: "POST" });
-      if (res.ok) {
-        setVerifyNotice("Verification email sent. Check your inbox.");
-      } else {
-        setVerifyNotice("Could not send verification email.");
-      }
-    } finally {
-      setResending(false);
+      await resendMutation.mutateAsync();
+      setVerifyNotice("Verification email sent. Check your inbox.");
+    } catch {
+      setVerifyNotice("Could not send verification email.");
     }
   }
 
-  if (checking) {
+  if (!hasToken || isLoading || !user) {
     return (
       <div className="min-h-screen bg-stone-50 text-stone-500 flex flex-col items-center justify-center gap-3 text-sm">
         <div className="h-8 w-8 rounded-lg bg-orange-600 text-white flex items-center justify-center animate-pulse">
@@ -256,10 +231,10 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               </div>
               <button
                 onClick={() => void resendVerification()}
-                disabled={resending}
+                disabled={resendMutation.isPending}
                 className="px-3 py-1 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-900 font-medium border border-amber-300/60 disabled:opacity-50 transition-colors cursor-pointer"
               >
-                {resending ? "Sending..." : "Resend verification email"}
+                {resendMutation.isPending ? "Sending..." : "Resend verification email"}
               </button>
             </div>
           )}

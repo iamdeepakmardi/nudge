@@ -2,7 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { apiFetch, clearAuthTokens } from "@/lib/api";
+import {
+  useChangePassword,
+  useDeleteAccount,
+  useUpdateProfile,
+} from "@/hooks/use-auth";
+import { ApiError, clearAuthTokens } from "@/lib/api";
 import { SETTINGS_INPUT_CLASS } from "./types";
 
 interface ProfileTabProps {
@@ -18,20 +23,24 @@ export function ProfileSettingsTab({ initialName, initialEmail, onStatus }: Prof
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  const [passwordBusy, setPasswordBusy] = useState(false);
   const [deletePassword, setDeletePassword] = useState("");
   const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
-  const [deletingAccount, setDeletingAccount] = useState(false);
+
+  const updateProfileMutation = useUpdateProfile();
+  const changePasswordMutation = useChangePassword();
+  const deleteAccountMutation = useDeleteAccount();
+
+  const passwordBusy = changePasswordMutation.isPending;
+  const deletingAccount = deleteAccountMutation.isPending;
 
   async function saveProfile(e: React.FormEvent) {
     e.preventDefault();
-    const res = await apiFetch("/auth/me", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name: profileName, email: profileEmail }),
-    });
-    const data = await res.json().catch(() => ({}));
-    onStatus(res.ok ? "Profile updated." : (data.error ?? "Failed to update profile."));
+    try {
+      await updateProfileMutation.mutateAsync({ name: profileName, email: profileEmail });
+      onStatus("Profile updated.");
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : "Failed to update profile.");
+    }
   }
 
   async function changePassword(e: React.FormEvent) {
@@ -44,46 +53,26 @@ export function ProfileSettingsTab({ initialName, initialEmail, onStatus }: Prof
       onStatus("New passwords do not match.");
       return;
     }
-    setPasswordBusy(true);
     try {
-      const res = await apiFetch("/auth/me", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentPassword, newPassword }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) {
-        setCurrentPassword("");
-        setNewPassword("");
-        setConfirmPassword("");
-        onStatus("Password updated.");
-      } else {
-        onStatus(data.error ?? "Failed to update password.");
-      }
-    } finally {
-      setPasswordBusy(false);
+      await changePasswordMutation.mutateAsync({ currentPassword, newPassword });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      onStatus("Password updated.");
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : "Failed to update password.");
     }
   }
 
   async function deleteAccount(e: React.FormEvent) {
     e.preventDefault();
     if (!deletePassword) return;
-    setDeletingAccount(true);
     try {
-      const res = await apiFetch("/auth/me", {
-        method: "DELETE",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password: deletePassword }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        onStatus(data.error ?? "Failed to delete account.");
-        return;
-      }
+      await deleteAccountMutation.mutateAsync({ password: deletePassword });
       clearAuthTokens();
       router.replace("/");
-    } finally {
-      setDeletingAccount(false);
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : "Failed to delete account.");
     }
   }
 

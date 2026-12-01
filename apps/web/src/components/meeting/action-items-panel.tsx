@@ -1,7 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { apiFetch } from "@/lib/api";
+import {
+  useCreateActionItem,
+  useDeleteActionItem,
+  useUpdateActionItem,
+} from "@/hooks/use-meetings";
 import { CheckCircle2, Circle, Pencil, Plus, Trash2 } from "lucide-react";
 import { ActionItem, WorkspacePerson } from "./types";
 
@@ -10,7 +14,6 @@ interface ActionItemsPanelProps {
   actionItems: ActionItem[];
   workspacePeople: WorkspacePerson[];
   canEdit: boolean;
-  onReload: () => Promise<void>;
 }
 
 export function ActionItemsPanel({
@@ -18,7 +21,6 @@ export function ActionItemsPanel({
   actionItems,
   workspacePeople,
   canEdit,
-  onReload,
 }: ActionItemsPanelProps) {
   const [newTask, setNewTask] = useState("");
   const [newAssigneeId, setNewAssigneeId] = useState("");
@@ -30,60 +32,45 @@ export function ActionItemsPanel({
   const [editItemOwner, setEditItemOwner] = useState("");
   const [editItemDeadline, setEditItemDeadline] = useState("");
 
+  const createActionItemMutation = useCreateActionItem(meetingId);
+  const updateActionItemMutation = useUpdateActionItem(meetingId);
+  const deleteActionItemMutation = useDeleteActionItem(meetingId);
+
   async function createActionItem(e: React.FormEvent) {
     e.preventDefault();
     if (!newTask.trim()) return;
     const selectedPerson = workspacePeople.find((p) => p.id === newAssigneeId);
-    const res = await apiFetch(`/api/meetings/${meetingId}/action-items`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        task: newTask.trim(),
-        assigneeId: newAssigneeId || null,
-        ownerName: selectedPerson?.name ?? (newOwner.trim() || "Unassigned"),
-        deadline: newDeadline.trim() || undefined,
-      }),
+    await createActionItemMutation.mutateAsync({
+      task: newTask.trim(),
+      assigneeId: newAssigneeId || null,
+      ownerName: selectedPerson?.name ?? (newOwner.trim() || "Unassigned"),
+      deadline: newDeadline.trim() || undefined,
     });
-    if (res.ok) {
-      setNewTask("");
-      setNewAssigneeId("");
-      setNewOwner("");
-      setNewDeadline("");
-      await onReload();
-    }
+    setNewTask("");
+    setNewAssigneeId("");
+    setNewOwner("");
+    setNewDeadline("");
   }
 
   async function toggleActionItem(itemId: string, done: boolean) {
-    await apiFetch(`/api/meetings/${meetingId}/action-items/${itemId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ done: !done }),
-    });
-    await onReload();
+    await updateActionItemMutation.mutateAsync({ itemId, done: !done });
   }
 
   async function saveActionItemEdit(itemId: string) {
     if (!editItemTask.trim()) return;
     const selectedPerson = workspacePeople.find((p) => p.id === editItemAssigneeId);
-    const res = await apiFetch(`/api/meetings/${meetingId}/action-items/${itemId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        task: editItemTask.trim(),
-        assigneeId: editItemAssigneeId || null,
-        ownerName: selectedPerson?.name ?? (editItemOwner.trim() || "Unassigned"),
-        deadline: editItemDeadline.trim() || null,
-      }),
+    await updateActionItemMutation.mutateAsync({
+      itemId,
+      task: editItemTask.trim(),
+      assigneeId: editItemAssigneeId || null,
+      ownerName: selectedPerson?.name ?? (editItemOwner.trim() || "Unassigned"),
+      deadline: editItemDeadline.trim() || null,
     });
-    if (res.ok) {
-      setEditingItemId(null);
-      await onReload();
-    }
+    setEditingItemId(null);
   }
 
   async function deleteActionItem(itemId: string) {
-    await apiFetch(`/api/meetings/${meetingId}/action-items/${itemId}`, { method: "DELETE" });
-    await onReload();
+    await deleteActionItemMutation.mutateAsync(itemId);
   }
 
   return (

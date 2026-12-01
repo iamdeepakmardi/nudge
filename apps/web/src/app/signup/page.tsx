@@ -4,7 +4,7 @@ import { SubmitEvent, Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Mic } from "lucide-react";
-import { API_URL, apiFetch, saveAuthTokens } from "@/lib/api";
+import { ApiError, authApi, saveAuthTokens, workspacesApi } from "@/lib/api";
 
 function SignupContent() {
   const router = useRouter();
@@ -23,27 +23,14 @@ function SignupContent() {
     setError("");
     setLoading(true);
     try {
-      const res = await fetch(`${API_URL}/auth/signup`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setError(data.error ?? "Signup failed");
-        return;
-      }
+      const data = await authApi.signup({ name, email, password });
       saveAuthTokens(data.token, data.refreshToken);
       if (inviteToken) {
-        await apiFetch("/api/workspaces/invites/accept", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token: inviteToken }),
-        }).catch(() => {});
+        await workspacesApi.acceptInvite(inviteToken).catch(() => {});
       }
       router.push("/dashboard");
-    } catch {
-      setError("Could not reach API server");
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Could not reach API server");
     } finally {
       setLoading(false);
     }

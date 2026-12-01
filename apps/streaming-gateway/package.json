@@ -19,7 +19,7 @@
     "jsonwebtoken": "^9.0.3",
     "nats": "^2.29.3",
     "pino": "^10.4.0",
-    "ws": "^8.23.0"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "@types/jsonwebtoken": "^9.0.10",

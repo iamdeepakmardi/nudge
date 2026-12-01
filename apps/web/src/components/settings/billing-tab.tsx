@@ -1,46 +1,36 @@
 "use client";
 
-import { apiFetch } from "@/lib/api";
+import { useCancelSubscription, useCheckoutPlan } from "@/hooks/use-settings";
+import { billingApi } from "@/lib/api";
 import { InvoiceItem, UsageInfo } from "./types";
 
 interface BillingTabProps {
   plan: "free" | "pro" | "team";
-  setPlan: (plan: "free" | "pro" | "team") => void;
   usage: UsageInfo | null;
   invoices: InvoiceItem[];
-  onReload: () => Promise<void>;
   onStatus: (msg: string) => void;
 }
 
 export function BillingSettingsTab({
   plan,
-  setPlan,
   usage,
   invoices,
-  onReload,
   onStatus,
 }: BillingTabProps) {
+  const checkoutMutation = useCheckoutPlan();
+  const cancelMutation = useCancelSubscription();
+
   async function changePlan(nextPlan: "free" | "pro" | "team") {
-    const res = await apiFetch("/api/billing/checkout", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plan: nextPlan }),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      if (data.checkoutUrl) {
-        window.location.assign(data.checkoutUrl);
-        return;
-      }
-      setPlan(data.plan ?? nextPlan);
-      onStatus(`Switched to ${nextPlan} plan.`);
-      await onReload();
+    const data = await checkoutMutation.mutateAsync(nextPlan);
+    if (data.checkoutUrl) {
+      window.location.assign(data.checkoutUrl);
+      return;
     }
+    onStatus(`Switched to ${nextPlan} plan.`);
   }
 
   async function openBillingPortal() {
-    const res = await apiFetch("/api/billing/portal", { method: "POST" });
-    const data = await res.json().catch(() => ({}));
+    const data = await billingApi.portal();
     if (data.portalUrl) {
       window.location.assign(data.portalUrl);
     } else {
@@ -49,11 +39,8 @@ export function BillingSettingsTab({
   }
 
   async function cancelSubscription() {
-    const res = await apiFetch("/api/billing/cancel", { method: "POST" });
-    if (res.ok) {
-      onStatus("Subscription cancelled and reverted to free plan.");
-      await onReload();
-    }
+    await cancelMutation.mutateAsync();
+    onStatus("Subscription cancelled and reverted to free plan.");
   }
 
   return (

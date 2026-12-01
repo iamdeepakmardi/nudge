@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { apiFetch } from "@/lib/api";
+import { useUpdateMeeting } from "@/hooks/use-meetings";
 import { ArrowUpRight, Check, Pencil, Trash2, Video, X } from "lucide-react";
 import { DashboardMeeting } from "./types";
 
@@ -11,7 +11,6 @@ interface MeetingsListProps {
   page: number;
   totalPages: number;
   onPageChange: (nextPage: number) => void;
-  onReload: () => Promise<void>;
   onDeleteRequest: (meeting: DashboardMeeting) => void;
 }
 
@@ -20,23 +19,16 @@ export function MeetingsList({
   page,
   totalPages,
   onPageChange,
-  onReload,
   onDeleteRequest,
 }: MeetingsListProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
+  const updateMeeting = useUpdateMeeting();
 
   async function saveRename(meetingId: string) {
     if (!editingTitle.trim()) return;
-    const res = await apiFetch(`/api/meetings/${meetingId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: editingTitle.trim() }),
-    });
-    if (res.ok) {
-      setEditingId(null);
-      await onReload();
-    }
+    await updateMeeting.mutateAsync({ meetingId, title: editingTitle.trim() });
+    setEditingId(null);
   }
 
   if (meetings.length === 0) {

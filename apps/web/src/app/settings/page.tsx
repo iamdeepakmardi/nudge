@@ -1,15 +1,25 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
 import { AppShell } from "@/components/app-shell";
 import { useWorkspace } from "@/components/workspace-context";
 import { BillingSettingsTab } from "@/components/settings/billing-tab";
 import { IntegrationsSettingsTab } from "@/components/settings/integrations-tab";
 import { ProfileSettingsTab } from "@/components/settings/profile-tab";
-import { IntegrationRecord, InvoiceItem, SettingsTab, UsageInfo } from "@/components/settings/types";
+import { IntegrationRecord, SettingsTab } from "@/components/settings/types";
 import { WorkspaceSettingsTab } from "@/components/settings/workspace-tab";
-import { apiFetch } from "@/lib/api";
+import { queryKeys } from "@/hooks/query-keys";
+import { useCurrentUser } from "@/hooks/use-auth";
+import {
+  useBilling,
+  useBillingInvoices,
+  useBillingUsage,
+  useCalendarStatus,
+  useIntegrations,
+} from "@/hooks/use-settings";
+import { ApiError, calendarApi } from "@/lib/api";
 import { Building2, CreditCard, Plug, User, X } from "lucide-react";
 
 const SETTINGS_TABS: {
@@ -23,65 +33,48 @@ const SETTINGS_TABS: {
   { id: "billing", label: "Billing & Usage", icon: CreditCard },
 ];
 
+const DEFAULT_INTEGRATIONS: Record<string, IntegrationRecord> = {
+  slack: { provider: "slack", enabled: false, webhookUrl: null },
+  notion: { provider: "notion", enabled: false, webhookUrl: null },
+  hubspot: { provider: "hubspot", enabled: false, webhookUrl: null },
+};
+
 function SettingsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const queryClient = useQueryClient();
   const { activeWorkspaceId } = useWorkspace();
 
-  const [activeTab, setActiveTab] = useState<SettingsTab>("profile");
-  const [profileName, setProfileName] = useState("");
-  const [profileEmail, setProfileEmail] = useState("");
-  const [integrations, setIntegrations] = useState<Record<string, IntegrationRecord>>({
-    slack: { provider: "slack", enabled: false, webhookUrl: null },
-    notion: { provider: "notion", enabled: false, webhookUrl: null },
-    hubspot: { provider: "hubspot", enabled: false, webhookUrl: null },
-  });
-  const [plan, setPlan] = useState<"free" | "pro" | "team">("free");
-  const [usage, setUsage] = useState<UsageInfo | null>(null);
-  const [invoices, setInvoices] = useState<InvoiceItem[]>([]);
-  const [calendarConnected, setCalendarConnected] = useState(false);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<SettingsTab>(() =>
+    searchParams.get("calendar") === "connected" ? "integrations" : "profile"
+  );
+  const [statusMsg, setStatusMsg] = useState<string | null>(() =>
+    searchParams.get("calendar") === "connected" ? "Google Calendar connected." : null
+  );
 
-  const loadAll = useCallback(async () => {
-    const wsQuery = activeWorkspaceId ? `?workspaceId=${encodeURIComponent(activeWorkspaceId)}` : "";
-    const [meRes, intRes, billRes, invRes, usageRes] = await Promise.all([
-      apiFetch("/auth/me"),
-      apiFetch(`/api/integrations${wsQuery}`),
-      apiFetch("/api/billing"),
-      apiFetch("/api/billing/invoices"),
-      apiFetch("/api/billing/usage"),
-    ]);
+  const meQuery = useCurrentUser();
+  const integrationsQuery = useIntegrations(activeWorkspaceId);
+  const billingQuery = useBilling();
+  const invoicesQuery = useBillingInvoices();
+  const usageQuery = useBillingUsage();
+  const calendarStatusQuery = useCalendarStatus(!searchParams.get("code"));
 
-    if (meRes.ok) {
-      const data = await meRes.json();
-      if (data?.user) {
-        setProfileName(data.user.name ?? "");
-        setProfileEmail(data.user.email ?? "");
-      }
+  const profileName = meQuery.data?.user?.name ?? "";
+  const profileEmail = meQuery.data?.user?.email ?? "";
+
+  const integrations: Record<string, IntegrationRecord> = { ...DEFAULT_INTEGRATIONS };
+  if (Array.isArray(integrationsQuery.data?.integrations)) {
+    for (const item of integrationsQuery.data.integrations) {
+      integrations[item.provider] = item;
     }
-    if (intRes.ok) {
-      const data = await intRes.json();
-      if (Array.isArray(data?.integrations)) {
-        const map: Record<string, IntegrationRecord> = {};
-        for (const item of data.integrations as IntegrationRecord[]) {
-          map[item.provider] = item;
-        }
-        setIntegrations((prev) => ({ ...prev, ...map }));
-      }
-    }
-    if (billRes.ok) {
-      const data = await billRes.json();
-      if (data?.plan) setPlan(data.plan);
-    }
-    if (invRes.ok) {
-      const data = await invRes.json();
-      if (Array.isArray(data?.invoices)) setInvoices(data.invoices);
-    }
-    if (usageRes.ok) {
-      const data = await usageRes.json();
-      if (data?.plan) setUsage(data);
-    }
-  }, [activeWorkspaceId]);
+  }
+
+  const plan = billingQuery.data?.plan ?? "free";
+  const usage = usageQuery.data?.plan ? usageQuery.data : null;
+  const invoices = Array.isArray(invoicesQuery.data?.invoices)
+    ? invoicesQuery.data.invoices
+    : [];
+  const calendarConnected = calendarStatusQuery.data?.connected ?? false;
 
   useEffect(() => {
     const token = localStorage.getItem("nudge_token");
@@ -96,47 +89,30 @@ function SettingsContent() {
       const storedState = sessionStorage.getItem("nudge_oauth_state") ?? undefined;
       const state = urlState ?? storedState;
 
-      apiFetch("/api/calendar/exchange", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ code, codeVerifier, state }),
-      })
-        .then(async (r) => {
-          const data = await r.json().catch(() => ({}));
-          if (!r.ok) {
-            setStatusMsg(data.error ?? "Failed to connect Google Calendar.");
-            return;
-          }
+      calendarApi
+        .exchange({ code, codeVerifier, state })
+        .then((data) => {
           if (data?.connected) {
-            setCalendarConnected(true);
+            void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.status });
             setStatusMsg("Google Calendar connected.");
             setActiveTab("integrations");
           }
         })
-        .catch(() => setStatusMsg("Failed to connect Google Calendar."))
+        .catch((err) => {
+          setStatusMsg(
+            err instanceof ApiError ? err.message : "Failed to connect Google Calendar."
+          );
+        })
         .finally(() => {
           sessionStorage.removeItem("nudge_pkce_verifier");
           sessionStorage.removeItem("nudge_oauth_state");
           router.replace("/settings");
         });
-    } else {
-      apiFetch("/api/calendar/status")
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (typeof data?.connected === "boolean") setCalendarConnected(data.connected);
-          if (calendarParam === "connected") {
-            setCalendarConnected(true);
-            setStatusMsg("Google Calendar connected.");
-            setActiveTab("integrations");
-            router.replace("/settings");
-          }
-        })
-        .catch(() => {});
+    } else if (calendarParam === "connected") {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.status });
+      router.replace("/settings");
     }
-
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadAll();
-  }, [router, searchParams, loadAll]);
+  }, [router, searchParams, queryClient]);
 
   return (
     <div className="max-w-3xl space-y-6">
@@ -198,10 +174,7 @@ function SettingsContent() {
           key={JSON.stringify(integrations)}
           activeWorkspaceId={activeWorkspaceId}
           integrations={integrations}
-          setIntegrations={setIntegrations}
           calendarConnected={calendarConnected}
-          setCalendarConnected={setCalendarConnected}
-          onReload={loadAll}
           onStatus={setStatusMsg}
         />
       )}
@@ -209,10 +182,8 @@ function SettingsContent() {
       {activeTab === "billing" && (
         <BillingSettingsTab
           plan={plan}
-          setPlan={setPlan}
           usage={usage}
           invoices={invoices}
-          onReload={loadAll}
           onStatus={setStatusMsg}
         />
       )}

@@ -2,7 +2,16 @@
 
 import { useState } from "react";
 import { useWorkspace } from "@/components/workspace-context";
-import { apiFetch } from "@/lib/api";
+import {
+  useCreateWorkspace,
+  useDeleteWorkspace,
+  useInviteMember,
+  useRemoveMember,
+  useRenameWorkspace,
+  useRevokeInvite,
+  useUpdateMemberRole,
+} from "@/hooks/use-workspaces";
+import { ApiError } from "@/lib/api";
 import { SETTINGS_INPUT_CLASS } from "./types";
 
 interface WorkspaceTabProps {
@@ -16,15 +25,26 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
     activeWorkspaceId,
     setActiveWorkspaceId,
     activeRole,
-    refreshWorkspaces,
   } = useWorkspace();
 
   const [newWorkspaceName, setNewWorkspaceName] = useState("");
   const [renameWorkspaceName, setRenameWorkspaceName] = useState<string | null>(null);
-  const [workspaceBusy, setWorkspaceBusy] = useState(false);
   const [confirmDeleteWs, setConfirmDeleteWs] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"admin" | "member" | "viewer">("member");
+
+  const createWorkspaceMutation = useCreateWorkspace();
+  const renameWorkspaceMutation = useRenameWorkspace();
+  const deleteWorkspaceMutation = useDeleteWorkspace();
+  const inviteMemberMutation = useInviteMember();
+  const revokeInviteMutation = useRevokeInvite();
+  const updateMemberRoleMutation = useUpdateMemberRole(activeWorkspaceId);
+  const removeMemberMutation = useRemoveMember(activeWorkspaceId);
+
+  const workspaceBusy =
+    createWorkspaceMutation.isPending ||
+    renameWorkspaceMutation.isPending ||
+    deleteWorkspaceMutation.isPending;
 
   const primaryWorkspace = activeWorkspace;
   const canManageWorkspace = activeRole === "owner" || activeRole === "admin";
@@ -33,24 +53,15 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
   async function createWorkspace(e: React.FormEvent) {
     e.preventDefault();
     if (!newWorkspaceName.trim()) return;
-    setWorkspaceBusy(true);
     try {
-      const res = await apiFetch("/api/workspaces", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: newWorkspaceName.trim() }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.workspace?.id) {
+      const data = await createWorkspaceMutation.mutateAsync({ name: newWorkspaceName.trim() });
+      if (data.workspace?.id) {
         setNewWorkspaceName("");
-        await refreshWorkspaces();
         setActiveWorkspaceId(data.workspace.id);
         onStatus(`Workspace "${data.workspace.name}" created.`);
-      } else {
-        onStatus(data.error ?? "Failed to create workspace.");
       }
-    } finally {
-      setWorkspaceBusy(false);
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : "Failed to create workspace.");
     }
   }
 
@@ -58,93 +69,56 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
     e.preventDefault();
     const nextName = (renameWorkspaceName ?? activeWorkspace?.name ?? "").trim();
     if (!activeWorkspaceId || !nextName) return;
-    setWorkspaceBusy(true);
     try {
-      const res = await apiFetch(`/api/workspaces/${activeWorkspaceId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: nextName }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) {
-        setRenameWorkspaceName(null);
-        await refreshWorkspaces();
-        onStatus("Workspace renamed.");
-      } else {
-        onStatus(data.error ?? "Failed to rename workspace.");
-      }
-    } finally {
-      setWorkspaceBusy(false);
+      await renameWorkspaceMutation.mutateAsync({ workspaceId: activeWorkspaceId, name: nextName });
+      setRenameWorkspaceName(null);
+      onStatus("Workspace renamed.");
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : "Failed to rename workspace.");
     }
   }
 
   async function deleteWorkspace() {
     if (!activeWorkspaceId) return;
-    setWorkspaceBusy(true);
     try {
-      const res = await apiFetch(`/api/workspaces/${activeWorkspaceId}`, { method: "DELETE" });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok) {
-        setConfirmDeleteWs(false);
-        await refreshWorkspaces();
-        onStatus("Workspace deleted.");
-      } else {
-        onStatus(data.error ?? "Failed to delete workspace.");
-      }
-    } finally {
-      setWorkspaceBusy(false);
+      await deleteWorkspaceMutation.mutateAsync(activeWorkspaceId);
+      setConfirmDeleteWs(false);
+      onStatus("Workspace deleted.");
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : "Failed to delete workspace.");
     }
   }
 
   async function inviteMember(e: React.FormEvent) {
     e.preventDefault();
-    const res = await apiFetch("/api/workspaces/members", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
+    try {
+      const data = await inviteMemberMutation.mutateAsync({
         email: inviteEmail,
         role: inviteRole,
         ...(activeWorkspaceId ? { workspaceId: activeWorkspaceId } : {}),
-      }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
+      });
       setInviteEmail("");
       onStatus(
         data.pending
           ? `Invitation sent to ${data.invite?.email ?? inviteEmail}.`
           : "Workspace member added."
       );
-      await refreshWorkspaces();
-    } else {
-      onStatus(data.error ?? "Failed to add member.");
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : "Failed to add member.");
     }
   }
 
   async function revokeInvite(inviteId: string) {
-    const res = await apiFetch(`/api/workspaces/invites/${inviteId}`, { method: "DELETE" });
-    if (res.ok) {
-      onStatus("Invitation revoked.");
-      await refreshWorkspaces();
-    }
+    await revokeInviteMutation.mutateAsync(inviteId);
+    onStatus("Invitation revoked.");
   }
 
   async function updateMemberRole(memberId: string, role: "admin" | "member" | "viewer") {
-    const wsQuery = activeWorkspaceId ? `?workspaceId=${encodeURIComponent(activeWorkspaceId)}` : "";
-    const res = await apiFetch(`/api/workspaces/members/${memberId}${wsQuery}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ role }),
-    });
-    if (res.ok) await refreshWorkspaces();
+    await updateMemberRoleMutation.mutateAsync({ memberId, role });
   }
 
   async function removeMember(memberId: string) {
-    const wsQuery = activeWorkspaceId ? `?workspaceId=${encodeURIComponent(activeWorkspaceId)}` : "";
-    const res = await apiFetch(`/api/workspaces/members/${memberId}${wsQuery}`, {
-      method: "DELETE",
-    });
-    if (res.ok) await refreshWorkspaces();
+    await removeMemberMutation.mutateAsync(memberId);
   }
 
   return (

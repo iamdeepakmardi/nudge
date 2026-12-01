@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { TranscriptSegment } from "@nudge/types";
-import { TRANSCRIPTION_WS_URL, apiFetch } from "./api";
+import { ApiError, TRANSCRIPTION_WS_URL, meetingsApi } from "./api";
 
 async function blobToBase64(blob: Blob): Promise<string> {
   const arrayBuffer = await blob.arrayBuffer();
@@ -64,17 +64,13 @@ export function useLiveAudioCapture(
             setUploadingRecording(true);
             try {
               const audioBase64 = await blobToBase64(blob);
-              const res = await apiFetch(`/api/meetings/${meetingId}/recording`, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ audioBase64, contentType, ext: "webm" }),
+              await meetingsApi.uploadRecording(meetingId, {
+                audioBase64,
+                contentType,
+                ext: "webm",
               });
-              if (!res.ok) {
-                const data = await res.json().catch(() => ({}));
-                setMicError(data.error ?? "Failed to save recording");
-              }
-            } catch {
-              setMicError("Failed to save recording");
+            } catch (err) {
+              setMicError(err instanceof ApiError ? err.message : "Failed to save recording");
             } finally {
               setUploadingRecording(false);
             }

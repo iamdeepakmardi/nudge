@@ -1,7 +1,7 @@
 "use client";
 
-import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { apiFetch } from "@/lib/api";
+import { createContext, useCallback, useContext, useState } from "react";
+import { useWorkspacesQuery } from "@/hooks/use-workspaces";
 
 export type WorkspaceRole = "owner" | "admin" | "member" | "viewer";
 
@@ -52,54 +52,38 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
 const STORAGE_KEY = "nudge_active_workspace_id";
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
-  const [workspaces, setWorkspaces] = useState<WorkspaceInfo[]>([]);
-  const [activeWorkspaceId, setActiveWorkspaceIdState] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { data, isLoading, refetch } = useWorkspacesQuery();
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    typeof window !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null
+  );
 
-  const refreshWorkspaces = useCallback(async () => {
-    try {
-      const res = await apiFetch("/api/workspaces");
-      if (!res.ok) return;
-      const data = await res.json();
-      const list: WorkspaceInfo[] = Array.isArray(data?.workspaces) ? data.workspaces : [];
-      setWorkspaces(list);
+  const workspaces = data?.workspaces ?? [];
+  const activeWorkspace =
+    workspaces.find((w) => w.id === selectedId) ?? workspaces[0] ?? null;
+  const activeWorkspaceId = activeWorkspace?.id ?? null;
+  const activeRole = activeWorkspace?.currentUserRole ?? null;
 
-      const stored = typeof window !== "undefined" ? localStorage.getItem(STORAGE_KEY) : null;
-      const validStored = list.find((w) => w.id === stored)?.id ?? null;
-      const nextId = validStored ?? list[0]?.id ?? null;
-      setActiveWorkspaceIdState(nextId);
-      if (nextId && typeof window !== "undefined") {
-        localStorage.setItem(STORAGE_KEY, nextId);
-      }
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void refreshWorkspaces();
-  }, [refreshWorkspaces]);
-
-  function setActiveWorkspaceId(id: string) {
-    setActiveWorkspaceIdState(id);
+  const setActiveWorkspaceId = useCallback((id: string) => {
+    setSelectedId(id);
     if (typeof window !== "undefined") {
       localStorage.setItem(STORAGE_KEY, id);
     }
-  }
+  }, []);
 
-  const activeWorkspace = workspaces.find((w) => w.id === activeWorkspaceId) ?? workspaces[0] ?? null;
-  const activeRole = activeWorkspace?.currentUserRole ?? null;
+  const refreshWorkspaces = useCallback(async () => {
+    await refetch();
+  }, [refetch]);
 
   return (
     <WorkspaceContext.Provider
       value={{
         workspaces,
-        activeWorkspaceId: activeWorkspace?.id ?? null,
+        activeWorkspaceId,
         setActiveWorkspaceId,
         activeWorkspace,
         activeRole,
         refreshWorkspaces,
-        loading,
+        loading: isLoading,
       }}
     >
       {children}
