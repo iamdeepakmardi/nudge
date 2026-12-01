@@ -7,6 +7,7 @@ import {
   useUpdateActionItem,
 } from "@/hooks/use-meetings";
 import { CheckCircle2, Circle, Pencil, Plus, Trash2 } from "lucide-react";
+import { Spinner } from "@/components/ui/ui";
 import { ActionItem, WorkspacePerson } from "./types";
 
 interface ActionItemsPanelProps {
@@ -31,10 +32,14 @@ export function ActionItemsPanel({
   const [editItemAssigneeId, setEditItemAssigneeId] = useState("");
   const [editItemOwner, setEditItemOwner] = useState("");
   const [editItemDeadline, setEditItemDeadline] = useState("");
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [savingId, setSavingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const createActionItemMutation = useCreateActionItem(meetingId);
   const updateActionItemMutation = useUpdateActionItem(meetingId);
   const deleteActionItemMutation = useDeleteActionItem(meetingId);
+  const creating = createActionItemMutation.isPending;
 
   async function createActionItem(e: React.FormEvent) {
     e.preventDefault();
@@ -53,24 +58,39 @@ export function ActionItemsPanel({
   }
 
   async function toggleActionItem(itemId: string, done: boolean) {
-    await updateActionItemMutation.mutateAsync({ itemId, done: !done });
+    setTogglingId(itemId);
+    try {
+      await updateActionItemMutation.mutateAsync({ itemId, done: !done });
+    } finally {
+      setTogglingId(null);
+    }
   }
 
   async function saveActionItemEdit(itemId: string) {
     if (!editItemTask.trim()) return;
     const selectedPerson = workspacePeople.find((p) => p.id === editItemAssigneeId);
-    await updateActionItemMutation.mutateAsync({
-      itemId,
-      task: editItemTask.trim(),
-      assigneeId: editItemAssigneeId || null,
-      ownerName: selectedPerson?.name ?? (editItemOwner.trim() || "Unassigned"),
-      deadline: editItemDeadline.trim() || null,
-    });
-    setEditingItemId(null);
+    setSavingId(itemId);
+    try {
+      await updateActionItemMutation.mutateAsync({
+        itemId,
+        task: editItemTask.trim(),
+        assigneeId: editItemAssigneeId || null,
+        ownerName: selectedPerson?.name ?? (editItemOwner.trim() || "Unassigned"),
+        deadline: editItemDeadline.trim() || null,
+      });
+      setEditingItemId(null);
+    } finally {
+      setSavingId(null);
+    }
   }
 
   async function deleteActionItem(itemId: string) {
-    await deleteActionItemMutation.mutateAsync(itemId);
+    setDeletingId(itemId);
+    try {
+      await deleteActionItemMutation.mutateAsync(itemId);
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   return (
@@ -123,10 +143,11 @@ export function ActionItemsPanel({
             />
             <button
               type="submit"
-              className="px-3 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-sm shrink-0 cursor-pointer"
+              disabled={creating}
+              className="px-3 py-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white rounded-lg text-sm shrink-0 cursor-pointer"
               title="Add action item"
             >
-              <Plus className="h-4 w-4" />
+              {creating ? <Spinner className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
             </button>
           </div>
         </form>
@@ -144,9 +165,12 @@ export function ActionItemsPanel({
               {canEdit ? (
                 <button
                   onClick={() => void toggleActionItem(item.id, item.done)}
-                  className="mt-0.5 text-orange-600 cursor-pointer"
+                  disabled={togglingId === item.id}
+                  className="mt-0.5 text-orange-600 disabled:opacity-50 cursor-pointer"
                 >
-                  {item.done ? (
+                  {togglingId === item.id ? (
+                    <Spinner className="h-4 w-4 text-orange-600" />
+                  ) : item.done ? (
                     <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                   ) : (
                     <Circle className="h-4 w-4" />
@@ -203,13 +227,16 @@ export function ActionItemsPanel({
                   <div className="flex gap-1">
                     <button
                       onClick={() => void saveActionItemEdit(item.id)}
-                      className="px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-medium cursor-pointer"
+                      disabled={savingId === item.id}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-lg text-xs font-medium cursor-pointer"
                     >
-                      Save
+                      {savingId === item.id && <Spinner className="h-3 w-3" />}
+                      {savingId === item.id ? "Saving..." : "Save"}
                     </button>
                     <button
                       onClick={() => setEditingItemId(null)}
-                      className="px-2.5 py-1 bg-white border border-stone-200 text-stone-600 rounded-lg text-xs cursor-pointer"
+                      disabled={savingId === item.id}
+                      className="px-2.5 py-1 bg-white border border-stone-200 text-stone-600 disabled:opacity-50 rounded-lg text-xs cursor-pointer"
                     >
                       Cancel
                     </button>
@@ -244,10 +271,15 @@ export function ActionItemsPanel({
                   </button>
                   <button
                     onClick={() => void deleteActionItem(item.id)}
-                    className="p-1 text-stone-400 hover:text-red-600 cursor-pointer"
+                    disabled={deletingId === item.id}
+                    className="p-1 text-stone-400 hover:text-red-600 disabled:opacity-50 cursor-pointer"
                     title="Delete"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    {deletingId === item.id ? (
+                      <Spinner className="h-3.5 w-3.5 text-red-600" />
+                    ) : (
+                      <Trash2 className="h-3.5 w-3.5" />
+                    )}
                   </button>
                 </div>
               )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { Spinner } from "@/components/ui/ui";
 import { DashboardMeeting } from "./types";
 
 interface DeleteMeetingModalProps {
@@ -39,8 +40,9 @@ export function DeleteMeetingModal({
             type="button"
             onClick={() => onConfirm(target.id)}
             disabled={deleting}
-            className="px-4 py-2 rounded-lg text-sm bg-red-600 hover:bg-red-700 text-white font-medium disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm bg-red-600 hover:bg-red-700 text-white font-medium disabled:opacity-50 cursor-pointer"
           >
+            {deleting && <Spinner />}
             {deleting ? "Deleting..." : "Delete Permanently"}
           </button>
         </div>

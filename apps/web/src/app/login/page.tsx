@@ -4,6 +4,7 @@ import { SubmitEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Mic } from "lucide-react";
+import { Spinner } from "@/components/ui/ui";
 import { ApiError, authApi, saveAuthTokens } from "@/lib/api";
 
 export default function LoginPage() {
@@ -100,8 +101,9 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium py-2.5 px-4 rounded-lg text-sm shadow-xs transition-colors cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium py-2.5 px-4 rounded-lg text-sm shadow-xs transition-colors cursor-pointer"
               >
+                {loading && <Spinner />}
                 {loading ? "Signing in..." : "Sign in"}
               </button>
 
@@ -127,6 +129,7 @@ export default function LoginPage() {
                 e.preventDefault();
                 setError("");
                 setNotice("");
+                setLoading(true);
                 try {
                   const data = await authApi.forgotPassword(email);
                   if (data.resetToken) {
@@ -138,6 +141,8 @@ export default function LoginPage() {
                   setMode("reset");
                 } catch (err) {
                   setError(err instanceof ApiError ? err.message : "Failed to request reset");
+                } finally {
+                  setLoading(false);
                 }
               }}
               className="space-y-4"
@@ -159,14 +164,17 @@ export default function LoginPage() {
               )}
               <button
                 type="submit"
-                className="w-full bg-orange-600 hover:bg-orange-700 text-white font-medium py-2.5 px-4 rounded-lg text-sm shadow-xs transition-colors cursor-pointer"
+                disabled={loading}
+                className="w-full inline-flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium py-2.5 px-4 rounded-lg text-sm shadow-xs transition-colors cursor-pointer"
               >
-                Send reset token
+                {loading && <Spinner />}
+                {loading ? "Sending..." : "Send reset token"}
               </button>
               <button
                 type="button"
+                disabled={loading}
                 onClick={() => setMode("login")}
-                className="w-full text-xs text-stone-500 hover:text-stone-900 font-medium cursor-pointer"
+                className="w-full text-xs text-stone-500 hover:text-stone-900 disabled:opacity-50 font-medium cursor-pointer"
               >
                 Back to sign in
               </button>
@@ -178,12 +186,15 @@ export default function LoginPage() {
               onSubmit={async (e) => {
                 e.preventDefault();
                 setError("");
+                setLoading(true);
                 try {
                   await authApi.resetPassword({ token: resetToken, newPassword });
                   setNotice("Password updated. You can now sign in.");
                   setMode("login");
                 } catch (err) {
                   setError(err instanceof ApiError ? err.message : "Reset failed");
+                } finally {
+                  setLoading(false);
                 }
               }}
               className="space-y-4"
@@ -221,14 +232,17 @@ export default function LoginPage() {
               )}
               <button
                 type="submit"
-                className="w-full bg-orange-600 hover:bg-orange-700 text-white font-medium py-2.5 px-4 rounded-lg text-sm shadow-xs transition-colors cursor-pointer"
+                disabled={loading}
+                className="w-full inline-flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium py-2.5 px-4 rounded-lg text-sm shadow-xs transition-colors cursor-pointer"
               >
-                Reset password
+                {loading && <Spinner />}
+                {loading ? "Resetting..." : "Reset password"}
               </button>
               <button
                 type="button"
+                disabled={loading}
                 onClick={() => setMode("login")}
-                className="w-full text-xs text-stone-500 hover:text-stone-900 font-medium cursor-pointer"
+                className="w-full text-xs text-stone-500 hover:text-stone-900 disabled:opacity-50 font-medium cursor-pointer"
               >
                 Back to sign in
               </button>

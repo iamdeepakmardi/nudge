@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { Skeleton, Spinner } from "@/components/ui/ui";
 import { useUpdateMeeting } from "@/hooks/use-meetings";
 import { ArrowUpRight, Check, Pencil, Trash2, Video, X } from "lucide-react";
 import { DashboardMeeting } from "./types";
 
 interface MeetingsListProps {
   meetings: DashboardMeeting[];
+  isLoading?: boolean;
+  isFetching?: boolean;
   page: number;
   totalPages: number;
   onPageChange: (nextPage: number) => void;
@@ -16,6 +19,8 @@ interface MeetingsListProps {
 
 export function MeetingsList({
   meetings,
+  isLoading = false,
+  isFetching = false,
   page,
   totalPages,
   onPageChange,
@@ -24,11 +29,31 @@ export function MeetingsList({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
   const updateMeeting = useUpdateMeeting();
+  const savingRename = updateMeeting.isPending;
 
   async function saveRename(meetingId: string) {
     if (!editingTitle.trim()) return;
     await updateMeeting.mutateAsync({ meetingId, title: editingTitle.trim() });
     setEditingId(null);
+  }
+
+  if (isLoading) {
+    return (
+      <div className="space-y-3">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div
+            key={i}
+            className="border border-stone-200 bg-white rounded-2xl p-4 flex items-center justify-between gap-4"
+          >
+            <div className="space-y-2 flex-1">
+              <Skeleton className="h-4 w-48" />
+              <Skeleton className="h-3 w-72 max-w-full" />
+            </div>
+            <Skeleton className="h-6 w-20 rounded-full" />
+          </div>
+        ))}
+      </div>
+    );
   }
 
   if (meetings.length === 0) {
@@ -46,7 +71,7 @@ export function MeetingsList({
   }
 
   return (
-    <div className="space-y-3">
+    <div className={`space-y-3 transition-opacity ${isFetching ? "opacity-70" : ""}`}>
       {meetings.map((m) => (
         <div
           key={m.id}
@@ -59,18 +84,21 @@ export function MeetingsList({
                   <input
                     value={editingTitle}
                     onChange={(e) => setEditingTitle(e.target.value)}
-                    className="px-2.5 py-1 bg-white border border-stone-300 rounded-lg text-sm flex-1 focus:outline-none focus:border-orange-500"
+                    disabled={savingRename}
+                    className="px-2.5 py-1 bg-white border border-stone-300 rounded-lg text-sm flex-1 disabled:opacity-50 focus:outline-none focus:border-orange-500"
                   />
                   <button
                     onClick={() => void saveRename(m.id)}
-                    className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg cursor-pointer"
+                    disabled={savingRename}
+                    className="p-1.5 text-emerald-600 hover:bg-emerald-50 disabled:opacity-50 rounded-lg cursor-pointer"
                     title="Save"
                   >
-                    <Check className="h-4 w-4" />
+                    {savingRename ? <Spinner className="h-4 w-4" /> : <Check className="h-4 w-4" />}
                   </button>
                   <button
                     onClick={() => setEditingId(null)}
-                    className="p-1.5 text-stone-400 hover:bg-stone-100 rounded-lg cursor-pointer"
+                    disabled={savingRename}
+                    className="p-1.5 text-stone-400 hover:bg-stone-100 disabled:opacity-50 rounded-lg cursor-pointer"
                     title="Cancel"
                   >
                     <X className="h-4 w-4" />

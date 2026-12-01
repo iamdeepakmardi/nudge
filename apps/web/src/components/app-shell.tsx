@@ -14,6 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
+import { Skeleton, Spinner } from "@/components/ui/ui";
 import { useCurrentUser, useResendVerification } from "@/hooks/use-auth";
 import { authApi, clearAuthTokens } from "@/lib/api";
 import { WorkspaceProvider, useWorkspace } from "@/components/workspace-context";
@@ -24,7 +25,16 @@ const NAV_ITEMS = [
 ];
 
 function WorkspaceSwitcher() {
-  const { workspaces, activeWorkspaceId, setActiveWorkspaceId } = useWorkspace();
+  const { workspaces, activeWorkspaceId, setActiveWorkspaceId, loading } = useWorkspace();
+
+  if (loading && workspaces.length === 0) {
+    return (
+      <div className="mb-5 space-y-1.5">
+        <Skeleton className="h-3 w-20 mx-2" />
+        <Skeleton className="h-8 w-full" />
+      </div>
+    );
+  }
 
   if (workspaces.length === 0) return null;
 
@@ -113,6 +123,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const resendMutation = useResendVerification();
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
 
   const user = meData?.user ?? null;
 
@@ -124,11 +135,16 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   }, [hasToken, isError, router]);
 
   async function handleLogout() {
-    const refreshToken = localStorage.getItem("nudge_refresh_token") ?? undefined;
-    await authApi.logout(refreshToken).catch(() => {});
-    clearAuthTokens();
-    queryClient.clear();
-    router.replace("/login");
+    setLoggingOut(true);
+    try {
+      const refreshToken = localStorage.getItem("nudge_refresh_token") ?? undefined;
+      await authApi.logout(refreshToken).catch(() => {});
+      clearAuthTokens();
+      queryClient.clear();
+      router.replace("/login");
+    } finally {
+      setLoggingOut(false);
+    }
   }
 
   async function resendVerification() {
@@ -210,10 +226,11 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               </span>
               <button
                 onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 hover:text-stone-900 px-2.5 py-1.5 rounded-lg hover:bg-stone-100 transition-colors cursor-pointer"
+                disabled={loggingOut}
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 hover:text-stone-900 disabled:opacity-50 px-2.5 py-1.5 rounded-lg hover:bg-stone-100 transition-colors cursor-pointer"
               >
-                <LogOut className="h-3.5 w-3.5" />
-                Sign out
+                {loggingOut ? <Spinner className="h-3.5 w-3.5" /> : <LogOut className="h-3.5 w-3.5" />}
+                {loggingOut ? "Signing out..." : "Sign out"}
               </button>
             </div>
           </header>
@@ -232,8 +249,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               <button
                 onClick={() => void resendVerification()}
                 disabled={resendMutation.isPending}
-                className="px-3 py-1 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-900 font-medium border border-amber-300/60 disabled:opacity-50 transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md bg-amber-100 hover:bg-amber-200 text-amber-900 font-medium border border-amber-300/60 disabled:opacity-50 transition-colors cursor-pointer"
               >
+                {resendMutation.isPending && <Spinner className="h-3 w-3" />}
                 {resendMutation.isPending ? "Sending..." : "Resend verification email"}
               </button>
             </div>

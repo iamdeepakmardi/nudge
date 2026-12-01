@@ -12,6 +12,7 @@ import {
   useUpdateMemberRole,
 } from "@/hooks/use-workspaces";
 import { ApiError } from "@/lib/api";
+import { Spinner } from "@/components/ui/ui";
 import { SETTINGS_INPUT_CLASS } from "./types";
 
 interface WorkspaceTabProps {
@@ -32,6 +33,9 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
   const [confirmDeleteWs, setConfirmDeleteWs] = useState(false);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<"admin" | "member" | "viewer">("member");
+  const [updatingMemberId, setUpdatingMemberId] = useState<string | null>(null);
+  const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
+  const [revokingInviteId, setRevokingInviteId] = useState<string | null>(null);
 
   const createWorkspaceMutation = useCreateWorkspace();
   const renameWorkspaceMutation = useRenameWorkspace();
@@ -41,10 +45,11 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
   const updateMemberRoleMutation = useUpdateMemberRole(activeWorkspaceId);
   const removeMemberMutation = useRemoveMember(activeWorkspaceId);
 
-  const workspaceBusy =
-    createWorkspaceMutation.isPending ||
-    renameWorkspaceMutation.isPending ||
-    deleteWorkspaceMutation.isPending;
+  const creatingWs = createWorkspaceMutation.isPending;
+  const renamingWs = renameWorkspaceMutation.isPending;
+  const deletingWs = deleteWorkspaceMutation.isPending;
+  const invitingMember = inviteMemberMutation.isPending;
+  const workspaceBusy = creatingWs || renamingWs || deletingWs;
 
   const primaryWorkspace = activeWorkspace;
   const canManageWorkspace = activeRole === "owner" || activeRole === "admin";
@@ -109,16 +114,31 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
   }
 
   async function revokeInvite(inviteId: string) {
-    await revokeInviteMutation.mutateAsync(inviteId);
-    onStatus("Invitation revoked.");
+    setRevokingInviteId(inviteId);
+    try {
+      await revokeInviteMutation.mutateAsync(inviteId);
+      onStatus("Invitation revoked.");
+    } finally {
+      setRevokingInviteId(null);
+    }
   }
 
   async function updateMemberRole(memberId: string, role: "admin" | "member" | "viewer") {
-    await updateMemberRoleMutation.mutateAsync({ memberId, role });
+    setUpdatingMemberId(memberId);
+    try {
+      await updateMemberRoleMutation.mutateAsync({ memberId, role });
+    } finally {
+      setUpdatingMemberId(null);
+    }
   }
 
   async function removeMember(memberId: string) {
-    await removeMemberMutation.mutateAsync(memberId);
+    setRemovingMemberId(memberId);
+    try {
+      await removeMemberMutation.mutateAsync(memberId);
+    } finally {
+      setRemovingMemberId(null);
+    }
   }
 
   return (
@@ -161,9 +181,10 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
           <button
             type="submit"
             disabled={workspaceBusy}
-            className="bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs cursor-pointer"
+            className="inline-flex items-center gap-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs cursor-pointer"
           >
-            Create Workspace
+            {creatingWs && <Spinner />}
+            {creatingWs ? "Creating..." : "Create Workspace"}
           </button>
         </form>
 
@@ -181,9 +202,10 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
               <button
                 type="submit"
                 disabled={workspaceBusy}
-                className="bg-stone-100 hover:bg-stone-200 border border-stone-200 disabled:opacity-50 text-stone-800 font-medium text-sm px-4 py-2 rounded-lg cursor-pointer"
+                className="inline-flex items-center gap-2 bg-stone-100 hover:bg-stone-200 border border-stone-200 disabled:opacity-50 text-stone-800 font-medium text-sm px-4 py-2 rounded-lg cursor-pointer"
               >
-                Rename
+                {renamingWs && <Spinner />}
+                {renamingWs ? "Renaming..." : "Rename"}
               </button>
             </form>
 
@@ -198,9 +220,10 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
                       type="button"
                       onClick={() => void deleteWorkspace()}
                       disabled={workspaceBusy}
-                      className="px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white font-medium cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-medium cursor-pointer"
                     >
-                      Confirm Delete
+                      {deletingWs && <Spinner className="h-3 w-3" />}
+                      {deletingWs ? "Deleting..." : "Confirm Delete"}
                     </button>
                     <button
                       type="button"
@@ -262,9 +285,11 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
               </select>
               <button
                 type="submit"
-                className="bg-orange-600 hover:bg-orange-700 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs cursor-pointer"
+                disabled={invitingMember}
+                className="inline-flex items-center gap-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs cursor-pointer"
               >
-                Invite Member
+                {invitingMember && <Spinner />}
+                {invitingMember ? "Inviting..." : "Invite Member"}
               </button>
             </form>
           )}
@@ -283,13 +308,14 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
                     <div className="flex items-center gap-2">
                       <select
                         value={m.role}
+                        disabled={updatingMemberId === m.id || removingMemberId === m.id}
                         onChange={(e) =>
                           void updateMemberRole(
                             m.id,
                             e.target.value as "admin" | "member" | "viewer"
                           )
                         }
-                        className="px-2.5 py-1 bg-white border border-stone-200 rounded-lg text-xs text-stone-800"
+                        className="px-2.5 py-1 bg-white border border-stone-200 rounded-lg text-xs text-stone-800 disabled:opacity-50"
                       >
                         <option value="admin">admin</option>
                         <option value="member">member</option>
@@ -297,9 +323,11 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
                       </select>
                       <button
                         onClick={() => void removeMember(m.id)}
-                        className="text-xs font-medium text-red-600 hover:underline cursor-pointer"
+                        disabled={removingMemberId === m.id || updatingMemberId === m.id}
+                        className="inline-flex items-center gap-1 text-xs font-medium text-red-600 hover:underline disabled:opacity-50 cursor-pointer"
                       >
-                        Remove
+                        {removingMemberId === m.id && <Spinner className="h-3 w-3" />}
+                        {removingMemberId === m.id ? "Removing..." : "Remove"}
                       </button>
                     </div>
                   ) : (
@@ -326,9 +354,11 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
                   </div>
                   <button
                     onClick={() => void revokeInvite(inv.id)}
-                    className="text-red-600 font-medium hover:underline cursor-pointer"
+                    disabled={revokingInviteId === inv.id}
+                    className="inline-flex items-center gap-1 text-red-600 font-medium hover:underline disabled:opacity-50 cursor-pointer"
                   >
-                    Revoke
+                    {revokingInviteId === inv.id && <Spinner className="h-3 w-3" />}
+                    {revokingInviteId === inv.id ? "Revoking..." : "Revoke"}
                   </button>
                 </div>
               ))}

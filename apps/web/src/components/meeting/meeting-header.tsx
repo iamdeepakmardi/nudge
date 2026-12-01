@@ -8,6 +8,7 @@ import {
   useTranscribeUpload,
 } from "@/hooks/use-meetings";
 import { ApiError } from "@/lib/api";
+import { Spinner } from "@/components/ui/ui";
 import { Bot, Mic, MicOff, RefreshCw, Upload } from "lucide-react";
 import { MeetingDetail, WorkspaceRole, formatTimeMs } from "./types";
 
@@ -150,17 +151,18 @@ export function MeetingHeader({
               <button
                 onClick={() => void leaveBot()}
                 disabled={botBusy}
-                className="inline-flex items-center gap-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium px-3.5 py-2 rounded-lg shadow-xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-sm font-medium px-3.5 py-2 rounded-lg shadow-xs transition-colors cursor-pointer"
               >
-                <Bot className="h-4 w-4" /> Leave Call
+                {leaveBotMutation.isPending ? <Spinner /> : <Bot className="h-4 w-4" />}
+                {leaveBotMutation.isPending ? "Leaving..." : "Leave Call"}
               </button>
             ) : (
               <button
                 onClick={() => void joinBot()}
                 disabled={botBusy}
-                className="inline-flex items-center gap-2 bg-white hover:bg-orange-50 text-stone-700 hover:text-orange-700 border border-stone-200 hover:border-orange-200 text-sm font-medium px-3.5 py-2 rounded-lg shadow-2xs transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 bg-white hover:bg-orange-50 disabled:opacity-50 text-stone-700 hover:text-orange-700 border border-stone-200 hover:border-orange-200 text-sm font-medium px-3.5 py-2 rounded-lg shadow-2xs transition-colors cursor-pointer"
               >
-                <Bot className="h-4 w-4 text-orange-600" />
+                {botBusy ? <Spinner className="text-orange-600" /> : <Bot className="h-4 w-4 text-orange-600" />}
                 {botBusy ? "Joining..." : "Send Bot"}
               </button>
             )}
@@ -178,7 +180,8 @@ export function MeetingHeader({
                 disabled={uploadingRecording}
                 className="inline-flex items-center gap-2 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-sm font-medium px-3.5 py-2 rounded-lg shadow-xs transition-colors cursor-pointer"
               >
-                <Mic className="h-4 w-4" /> {uploadingRecording ? "Saving..." : "Live Mic"}
+                {uploadingRecording ? <Spinner /> : <Mic className="h-4 w-4" />}
+                {uploadingRecording ? "Saving..." : "Live Mic"}
               </button>
             )}
 
@@ -194,7 +197,8 @@ export function MeetingHeader({
               disabled={processing}
               className="inline-flex items-center gap-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white text-sm font-medium px-3.5 py-2 rounded-lg shadow-xs transition-colors cursor-pointer"
             >
-              <Upload className="h-4 w-4" /> {processing ? "Transcribing..." : "Upload Audio"}
+              {processing ? <Spinner /> : <Upload className="h-4 w-4" />}
+              {processing ? "Transcribing..." : "Upload Audio"}
             </button>
             {hasSegments && (
               <button
@@ -212,8 +216,8 @@ export function MeetingHeader({
                 disabled={analyzing || processing}
                 className="inline-flex items-center gap-2 bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-sm font-medium px-3.5 py-2 rounded-lg shadow-xs transition-colors cursor-pointer"
               >
-                <RefreshCw className="h-4 w-4" />
-                Retry AI Analysis
+                <RefreshCw className={`h-4 w-4 ${analyzing ? "animate-spin" : ""}`} />
+                {analyzing ? "Analyzing..." : "Retry AI Analysis"}
               </button>
             )}
           </>

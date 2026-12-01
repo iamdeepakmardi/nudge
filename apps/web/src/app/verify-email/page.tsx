@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Mic, XCircle } from "lucide-react";
+import { Spinner } from "@/components/ui/ui";
 import { ApiError, authApi } from "@/lib/api";
 
 function VerifyEmailContent() {
@@ -46,7 +47,10 @@ function VerifyEmailContent() {
         </div>
 
         {status === "verifying" && (
-          <p className="text-sm text-stone-500">Verifying your email address...</p>
+          <div className="flex items-center justify-center gap-2 text-sm text-stone-500">
+            <Spinner className="text-orange-600" />
+            <span>Verifying your email address...</span>
+          </div>
         )}
 
         {status === "success" && (
@@ -90,7 +94,7 @@ function VerifyEmailContent() {
             />
             <button
               type="submit"
-              className="w-full bg-orange-600 hover:bg-orange-700 text-white font-medium py-2.5 px-4 rounded-lg text-sm shadow-xs transition-colors cursor-pointer"
+              className="w-full inline-flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 text-white font-medium py-2.5 px-4 rounded-lg text-sm shadow-xs transition-colors cursor-pointer"
             >
               Verify Email
             </button>

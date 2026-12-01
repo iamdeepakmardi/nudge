@@ -8,6 +8,7 @@ import {
   useUpdateProfile,
 } from "@/hooks/use-auth";
 import { ApiError, clearAuthTokens } from "@/lib/api";
+import { Spinner } from "@/components/ui/ui";
 import { SETTINGS_INPUT_CLASS } from "./types";
 
 interface ProfileTabProps {
@@ -30,6 +31,7 @@ export function ProfileSettingsTab({ initialName, initialEmail, onStatus }: Prof
   const changePasswordMutation = useChangePassword();
   const deleteAccountMutation = useDeleteAccount();
 
+  const savingProfile = updateProfileMutation.isPending;
   const passwordBusy = changePasswordMutation.isPending;
   const deletingAccount = deleteAccountMutation.isPending;
 
@@ -101,9 +103,11 @@ export function ProfileSettingsTab({ initialName, initialEmail, onStatus }: Prof
         </div>
         <button
           type="submit"
-          className="bg-orange-600 hover:bg-orange-700 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs transition-colors cursor-pointer"
+          disabled={savingProfile}
+          className="inline-flex items-center gap-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs transition-colors cursor-pointer"
         >
-          Save Profile
+          {savingProfile && <Spinner />}
+          {savingProfile ? "Saving..." : "Save Profile"}
         </button>
       </form>
 
@@ -143,8 +147,9 @@ export function ProfileSettingsTab({ initialName, initialEmail, onStatus }: Prof
         <button
           type="submit"
           disabled={passwordBusy}
-          className="bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs transition-colors cursor-pointer"
         >
+          {passwordBusy && <Spinner />}
           {passwordBusy ? "Updating..." : "Update Password"}
         </button>
       </form>
@@ -170,8 +175,9 @@ export function ProfileSettingsTab({ initialName, initialEmail, onStatus }: Prof
             <button
               type="submit"
               disabled={deletingAccount}
-              className="bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-medium text-sm px-4 py-2 rounded-lg cursor-pointer"
+              className="inline-flex items-center gap-2 bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white font-medium text-sm px-4 py-2 rounded-lg cursor-pointer"
             >
+              {deletingAccount && <Spinner />}
               {deletingAccount ? "Deleting..." : "Confirm Account Deletion"}
             </button>
             <button

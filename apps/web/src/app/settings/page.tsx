@@ -21,6 +21,7 @@ import {
 } from "@/hooks/use-settings";
 import { ApiError, calendarApi } from "@/lib/api";
 import { Building2, CreditCard, Plug, User, X } from "lucide-react";
+import { Skeleton, Spinner } from "@/components/ui/ui";
 
 const SETTINGS_TABS: {
   id: SettingsTab;
@@ -43,7 +44,7 @@ function SettingsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
-  const { activeWorkspaceId } = useWorkspace();
+  const { activeWorkspaceId, loading: workspacesLoading } = useWorkspace();
 
   const [activeTab, setActiveTab] = useState<SettingsTab>(() =>
     searchParams.get("calendar") === "connected" ? "integrations" : "profile"
@@ -51,6 +52,7 @@ function SettingsContent() {
   const [statusMsg, setStatusMsg] = useState<string | null>(() =>
     searchParams.get("calendar") === "connected" ? "Google Calendar connected." : null
   );
+  const [exchangingCalendar, setExchangingCalendar] = useState(() => Boolean(searchParams.get("code")));
 
   const meQuery = useCurrentUser();
   const integrationsQuery = useIntegrations(activeWorkspaceId);
@@ -104,6 +106,7 @@ function SettingsContent() {
           );
         })
         .finally(() => {
+          setExchangingCalendar(false);
           sessionStorage.removeItem("nudge_pkce_verifier");
           sessionStorage.removeItem("nudge_oauth_state");
           router.replace("/settings");
@@ -144,6 +147,13 @@ function SettingsContent() {
         })}
       </div>
 
+      {exchangingCalendar && (
+        <div className="border border-orange-200 bg-orange-50 text-orange-800 text-sm rounded-xl px-4 py-2.5 flex items-center gap-2">
+          <Spinner className="h-4 w-4 text-orange-600" />
+          <span>Connecting Google Calendar...</span>
+        </div>
+      )}
+
       {statusMsg && (
         <div className="border border-emerald-200 bg-emerald-50 text-emerald-800 text-sm rounded-xl px-4 py-2.5 flex items-center justify-between gap-2">
           <span>{statusMsg}</span>
@@ -158,35 +168,59 @@ function SettingsContent() {
         </div>
       )}
 
-      {activeTab === "profile" && (
-        <ProfileSettingsTab
-          key={`${profileName}\0${profileEmail}`}
-          initialName={profileName}
-          initialEmail={profileEmail}
-          onStatus={setStatusMsg}
-        />
-      )}
+      {activeTab === "profile" &&
+        (meQuery.isLoading ? (
+          <div className="space-y-6">
+            <Skeleton className="h-40 w-full rounded-2xl" />
+            <Skeleton className="h-40 w-full rounded-2xl" />
+          </div>
+        ) : (
+          <ProfileSettingsTab
+            key={`${profileName}\0${profileEmail}`}
+            initialName={profileName}
+            initialEmail={profileEmail}
+            onStatus={setStatusMsg}
+          />
+        ))}
 
-      {activeTab === "workspace" && <WorkspaceSettingsTab onStatus={setStatusMsg} />}
+      {activeTab === "workspace" &&
+        (workspacesLoading ? (
+          <div className="space-y-6">
+            <Skeleton className="h-48 w-full rounded-2xl" />
+            <Skeleton className="h-56 w-full rounded-2xl" />
+          </div>
+        ) : (
+          <WorkspaceSettingsTab onStatus={setStatusMsg} />
+        ))}
 
-      {activeTab === "integrations" && (
-        <IntegrationsSettingsTab
-          key={JSON.stringify(integrations)}
-          activeWorkspaceId={activeWorkspaceId}
-          integrations={integrations}
-          calendarConnected={calendarConnected}
-          onStatus={setStatusMsg}
-        />
-      )}
+      {activeTab === "integrations" &&
+        (integrationsQuery.isLoading || calendarStatusQuery.isLoading ? (
+          <div className="space-y-6">
+            <Skeleton className="h-24 w-full rounded-2xl" />
+            <Skeleton className="h-36 w-full rounded-2xl" />
+            <Skeleton className="h-44 w-full rounded-2xl" />
+          </div>
+        ) : (
+          <IntegrationsSettingsTab
+            key={JSON.stringify(integrations)}
+            activeWorkspaceId={activeWorkspaceId}
+            integrations={integrations}
+            calendarConnected={calendarConnected}
+            onStatus={setStatusMsg}
+          />
+        ))}
 
-      {activeTab === "billing" && (
-        <BillingSettingsTab
-          plan={plan}
-          usage={usage}
-          invoices={invoices}
-          onStatus={setStatusMsg}
-        />
-      )}
+      {activeTab === "billing" &&
+        (billingQuery.isLoading || usageQuery.isLoading ? (
+          <Skeleton className="h-72 w-full rounded-2xl" />
+        ) : (
+          <BillingSettingsTab
+            plan={plan}
+            usage={usage}
+            invoices={invoices}
+            onStatus={setStatusMsg}
+          />
+        ))}
     </div>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import { Spinner } from "@/components/ui/ui";
 import { useCancelSubscription, useCheckoutPlan } from "@/hooks/use-settings";
 import { billingApi } from "@/lib/api";
 import { InvoiceItem, UsageInfo } from "./types";
@@ -19,22 +21,36 @@ export function BillingSettingsTab({
 }: BillingTabProps) {
   const checkoutMutation = useCheckoutPlan();
   const cancelMutation = useCancelSubscription();
+  const [switchingPlan, setSwitchingPlan] = useState<"free" | "pro" | "team" | null>(null);
+  const [openingPortal, setOpeningPortal] = useState(false);
+
+  const cancelling = cancelMutation.isPending;
 
   async function changePlan(nextPlan: "free" | "pro" | "team") {
-    const data = await checkoutMutation.mutateAsync(nextPlan);
-    if (data.checkoutUrl) {
-      window.location.assign(data.checkoutUrl);
-      return;
+    setSwitchingPlan(nextPlan);
+    try {
+      const data = await checkoutMutation.mutateAsync(nextPlan);
+      if (data.checkoutUrl) {
+        window.location.assign(data.checkoutUrl);
+        return;
+      }
+      onStatus(`Switched to ${nextPlan} plan.`);
+    } finally {
+      setSwitchingPlan(null);
     }
-    onStatus(`Switched to ${nextPlan} plan.`);
   }
 
   async function openBillingPortal() {
-    const data = await billingApi.portal();
-    if (data.portalUrl) {
-      window.location.assign(data.portalUrl);
-    } else {
-      onStatus(`Billing portal active in ${data.mode ?? "local"} mode (Plan: ${data.plan ?? plan}).`);
+    setOpeningPortal(true);
+    try {
+      const data = await billingApi.portal();
+      if (data.portalUrl) {
+        window.location.assign(data.portalUrl);
+      } else {
+        onStatus(`Billing portal active in ${data.mode ?? "local"} mode (Plan: ${data.plan ?? plan}).`);
+      }
+    } finally {
+      setOpeningPortal(false);
     }
   }
 
@@ -55,16 +71,20 @@ export function BillingSettingsTab({
         <div className="flex gap-2">
           <button
             onClick={() => void openBillingPortal()}
-            className="text-xs font-medium bg-white hover:bg-stone-50 border border-stone-200 text-stone-700 px-3 py-1.5 rounded-lg cursor-pointer"
+            disabled={openingPortal}
+            className="inline-flex items-center gap-1.5 text-xs font-medium bg-white hover:bg-stone-50 disabled:opacity-50 border border-stone-200 text-stone-700 px-3 py-1.5 rounded-lg cursor-pointer"
           >
-            Billing Portal
+            {openingPortal && <Spinner className="h-3 w-3" />}
+            {openingPortal ? "Opening..." : "Billing Portal"}
           </button>
           {plan !== "free" && (
             <button
               onClick={() => void cancelSubscription()}
-              className="text-xs font-medium bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 px-3 py-1.5 rounded-lg cursor-pointer"
+              disabled={cancelling}
+              className="inline-flex items-center gap-1.5 text-xs font-medium bg-red-50 hover:bg-red-100 disabled:opacity-50 border border-red-200 text-red-700 px-3 py-1.5 rounded-lg cursor-pointer"
             >
-              Cancel Plan
+              {cancelling && <Spinner className="h-3 w-3" />}
+              {cancelling ? "Cancelling..." : "Cancel Plan"}
             </button>
           )}
         </div>
@@ -112,13 +132,17 @@ export function BillingSettingsTab({
           <button
             key={tier}
             onClick={() => void changePlan(tier)}
-            className={`p-3.5 rounded-xl border text-left transition-colors cursor-pointer ${
+            disabled={switchingPlan !== null}
+            className={`p-3.5 rounded-xl border text-left transition-colors disabled:opacity-60 cursor-pointer ${
               plan === tier
                 ? "border-orange-500 bg-orange-50/70 ring-1 ring-orange-500/30"
                 : "border-stone-200 bg-white hover:border-orange-300"
             }`}
           >
-            <p className="font-semibold capitalize text-sm text-stone-900">{tier}</p>
+            <p className="font-semibold capitalize text-sm text-stone-900 flex items-center gap-1.5">
+              {switchingPlan === tier && <Spinner className="h-3.5 w-3.5 text-orange-600" />}
+              {switchingPlan === tier ? "Switching..." : tier}
+            </p>
             <p className="text-xs text-stone-500 mt-1">
               {tier === "free" ? "$0/mo" : tier === "pro" ? "$19/mo" : "$49/mo"}
             </p>

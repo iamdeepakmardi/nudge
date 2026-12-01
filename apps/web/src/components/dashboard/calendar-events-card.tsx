@@ -1,15 +1,29 @@
 "use client";
 
+import { useState } from "react";
 import { Calendar } from "lucide-react";
+import { Spinner } from "@/components/ui/ui";
 import { CalendarEvent } from "./types";
 
 interface CalendarEventsCardProps {
   events: CalendarEvent[];
-  onScheduleBot: (title: string, meetingUrl: string) => void;
+  onScheduleBot: (title: string, meetingUrl: string) => Promise<void>;
 }
 
 export function CalendarEventsCard({ events, onScheduleBot }: CalendarEventsCardProps) {
+  const [schedulingId, setSchedulingId] = useState<string | null>(null);
+
   if (events.length === 0) return null;
+
+  async function handleSchedule(ev: CalendarEvent) {
+    if (!ev.meetingUrl) return;
+    setSchedulingId(ev.id);
+    try {
+      await onScheduleBot(ev.summary ?? "Calendar Meeting", ev.meetingUrl);
+    } finally {
+      setSchedulingId(null);
+    }
+  }
 
   return (
     <div className="border border-stone-200 bg-white rounded-2xl p-5 mb-6 shadow-xs">
@@ -33,10 +47,12 @@ export function CalendarEventsCard({ events, onScheduleBot }: CalendarEventsCard
             </div>
             {ev.meetingUrl && (
               <button
-                onClick={() => onScheduleBot(ev.summary ?? "Calendar Meeting", ev.meetingUrl!)}
-                className="shrink-0 text-xs font-medium bg-white hover:bg-orange-50 text-stone-700 hover:text-orange-700 border border-stone-200 hover:border-orange-200 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
+                onClick={() => void handleSchedule(ev)}
+                disabled={schedulingId !== null}
+                className="shrink-0 inline-flex items-center gap-1.5 text-xs font-medium bg-white hover:bg-orange-50 disabled:opacity-50 text-stone-700 hover:text-orange-700 border border-stone-200 hover:border-orange-200 px-3 py-1.5 rounded-lg transition-colors cursor-pointer"
               >
-                Schedule Bot
+                {schedulingId === ev.id && <Spinner className="h-3 w-3" />}
+                {schedulingId === ev.id ? "Scheduling..." : "Schedule Bot"}
               </button>
             )}
           </div>

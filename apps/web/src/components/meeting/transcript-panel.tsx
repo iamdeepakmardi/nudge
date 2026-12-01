@@ -5,12 +5,14 @@ import { useRenameSpeaker, useUpdateTranscriptSegment } from "@/hooks/use-meetin
 import { meetingsApi } from "@/lib/api";
 import type { TranscriptSegment } from "@nudge/types";
 import { Check, Download, Pencil, Search, X } from "lucide-react";
+import { Skeleton, Spinner } from "@/components/ui/ui";
 import { formatTimeMs } from "./types";
 
 interface TranscriptPanelProps {
   meetingId: string;
   meetingTitle: string;
   segments: TranscriptSegment[];
+  isLoading?: boolean;
   interim: TranscriptSegment | null;
   canEdit: boolean;
   hasAudio: boolean;
@@ -21,6 +23,7 @@ export function TranscriptPanel({
   meetingId,
   meetingTitle,
   segments,
+  isLoading = false,
   interim,
   canEdit,
   hasAudio,
@@ -32,9 +35,12 @@ export function TranscriptPanel({
   const [editingSegText, setEditingSegText] = useState("");
   const [renameFrom, setRenameFrom] = useState("");
   const [renameTo, setRenameTo] = useState("");
+  const [exportingFormat, setExportingFormat] = useState<string | null>(null);
 
   const updateSegmentMutation = useUpdateTranscriptSegment(meetingId);
   const renameSpeakerMutation = useRenameSpeaker(meetingId);
+  const savingSeg = updateSegmentMutation.isPending;
+  const renamingSpeaker = renameSpeakerMutation.isPending;
 
   async function saveSegmentEdit(segmentId: string) {
     if (!editingSegText.trim()) return;
@@ -54,13 +60,18 @@ export function TranscriptPanel({
   }
 
   async function exportTranscript(format: "txt" | "json" | "srt" | "vtt") {
-    const blob = await meetingsApi.exportTranscriptBlob(meetingId, format);
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${meetingTitle || "transcript"}.${format}`;
-    a.click();
-    URL.revokeObjectURL(url);
+    setExportingFormat(format);
+    try {
+      const blob = await meetingsApi.exportTranscriptBlob(meetingId, format);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${meetingTitle || "transcript"}.${format}`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExportingFormat(null);
+    }
   }
 
   const uniqueSpeakers = Array.from(new Set(segments.map((s) => s.speaker)));
@@ -84,8 +95,10 @@ export function TranscriptPanel({
               <button
                 key={fmt}
                 onClick={() => void exportTranscript(fmt)}
-                className="text-xs font-medium uppercase px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-orange-50 text-stone-700 hover:text-orange-700 border border-stone-200 transition-colors cursor-pointer"
+                disabled={exportingFormat !== null}
+                className="inline-flex items-center gap-1 text-xs font-medium uppercase px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-orange-50 disabled:opacity-50 text-stone-700 hover:text-orange-700 border border-stone-200 transition-colors cursor-pointer"
               >
+                {exportingFormat === fmt && <Spinner className="h-3 w-3" />}
                 {fmt}
               </button>
             ))}
@@ -119,9 +132,11 @@ export function TranscriptPanel({
           />
           <button
             type="submit"
-            className="px-3 py-1.5 bg-stone-100 hover:bg-stone-200 text-stone-800 font-medium text-xs rounded-lg cursor-pointer"
+            disabled={renamingSpeaker || !renameFrom.trim() || !renameTo.trim()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-800 font-medium text-xs rounded-lg cursor-pointer"
           >
-            Rename Speaker
+            {renamingSpeaker && <Spinner className="h-3 w-3" />}
+            {renamingSpeaker ? "Renaming..." : "Rename Speaker"}
           </button>
         </form>
       )}
@@ -155,7 +170,16 @@ export function TranscriptPanel({
         </div>
       )}
 
-      {segments.length === 0 && !interim ? (
+      {isLoading ? (
+        <div className="space-y-3">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="space-y-1.5 p-2.5">
+              <Skeleton className="h-3 w-32" />
+              <Skeleton className="h-4 w-full" />
+            </div>
+          ))}
+        </div>
+      ) : segments.length === 0 && !interim ? (
         <p className="text-sm text-stone-500">
           Transcript will stream here in real time during the call.
         </p>
@@ -194,17 +218,20 @@ export function TranscriptPanel({
                     <input
                       value={editingSegText}
                       onChange={(e) => setEditingSegText(e.target.value)}
-                      className="flex-1 px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg text-sm text-stone-900"
+                      disabled={savingSeg}
+                      className="flex-1 px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg text-sm text-stone-900 disabled:opacity-50"
                     />
                     <button
                       onClick={() => void saveSegmentEdit(seg.id)}
-                      className="p-1 text-emerald-600 cursor-pointer"
+                      disabled={savingSeg}
+                      className="p-1 text-emerald-600 disabled:opacity-50 cursor-pointer"
                     >
-                      <Check className="h-4 w-4" />
+                      {savingSeg ? <Spinner className="h-4 w-4" /> : <Check className="h-4 w-4" />}
                     </button>
                     <button
                       onClick={() => setEditingSegId(null)}
-                      className="p-1 text-stone-400 cursor-pointer"
+                      disabled={savingSeg}
+                      className="p-1 text-stone-400 disabled:opacity-50 cursor-pointer"
                     >
                       <X className="h-4 w-4" />
                     </button>

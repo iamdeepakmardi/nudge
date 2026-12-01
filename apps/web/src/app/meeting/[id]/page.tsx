@@ -16,6 +16,7 @@ import { WS_URL, meetingsApi } from "@/lib/api";
 import { useLiveAudioCapture } from "@/lib/use-live-audio";
 import type { TranscriptSegment } from "@nudge/types";
 import { ArrowLeft } from "lucide-react";
+import { Skeleton } from "@/components/ui/ui";
 
 function MeetingDetailContent() {
   const { id } = useParams<{ id: string }>();
@@ -24,6 +25,7 @@ function MeetingDetailContent() {
   const [interim, setInterim] = useState<TranscriptSegment | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [audioObjectUrl, setAudioObjectUrl] = useState<string | null>(null);
+  const [audioError, setAudioError] = useState(false);
   const [wsStatus, setWsStatus] = useState<
     "connecting" | "connected" | "reconnecting" | "disconnected"
   >("connecting");
@@ -55,12 +57,16 @@ function MeetingDetailContent() {
         objUrl = URL.createObjectURL(blob);
         setAudioObjectUrl(objUrl);
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setAudioError(true);
+      });
     return () => {
       active = false;
       if (objUrl) URL.revokeObjectURL(objUrl);
     };
   }, [id, meeting?.recordingUrl]);
+
+  const loadingAudio = Boolean(meeting?.recordingUrl) && !audioObjectUrl && !audioError;
 
   const handleLiveSegment = useCallback(
     (segment: TranscriptSegment) => {
@@ -197,14 +203,19 @@ function MeetingDetailContent() {
             </div>
           )}
 
-          {audioObjectUrl && (
+          {loadingAudio && !audioObjectUrl ? (
+            <div className="border border-stone-200 bg-white rounded-2xl p-4 shadow-xs space-y-2">
+              <Skeleton className="h-3 w-40" />
+              <Skeleton className="h-10 w-full" />
+            </div>
+          ) : audioObjectUrl ? (
             <div className="border border-stone-200 bg-white rounded-2xl p-4 shadow-xs">
               <p className="text-xs font-semibold text-stone-600 mb-2">
                 Meeting Recording Playback
               </p>
               <audio ref={audioRef} controls src={audioObjectUrl} className="w-full" />
             </div>
-          )}
+          ) : null}
 
           <div className="grid lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-6">
@@ -244,6 +255,7 @@ function MeetingDetailContent() {
                 meetingId={id}
                 meetingTitle={meeting.title}
                 segments={segments}
+                isLoading={transcriptQuery.isLoading}
                 interim={interim}
                 canEdit={canEdit}
                 hasAudio={Boolean(audioObjectUrl)}

@@ -16,6 +16,7 @@ import {
 } from "@/hooks/use-meetings";
 import { useCalendarEvents } from "@/hooks/use-settings";
 import { Plus, Search } from "lucide-react";
+import { Spinner } from "@/components/ui/ui";
 
 function DashboardContent() {
   const { workspaces, activeWorkspaceId } = useWorkspace();
@@ -107,7 +108,7 @@ function DashboardContent() {
           disabled={creating}
           className="flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium py-2 px-4 rounded-lg text-sm shadow-xs transition-colors cursor-pointer"
         >
-          <Plus className="h-4 w-4" />
+          {creating ? <Spinner /> : <Plus className="h-4 w-4" />}
           {creating ? "Creating..." : "New Meeting"}
         </button>
       </form>
@@ -125,8 +126,11 @@ function DashboardContent() {
               setPage(1);
             }}
             placeholder="Search titles, summaries, and full-text transcripts..."
-            className="w-full pl-10 pr-3 py-2 bg-white border border-stone-200 rounded-lg text-sm text-stone-900 placeholder:text-stone-400 shadow-2xs focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15"
+            className="w-full pl-10 pr-9 py-2 bg-white border border-stone-200 rounded-lg text-sm text-stone-900 placeholder:text-stone-400 shadow-2xs focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15"
           />
+          {query.trim().length >= 2 && searchQuery.isFetching && (
+            <Spinner className="h-4 w-4 text-orange-600 absolute right-3 top-1/2 -translate-y-1/2" />
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {workspaces.length > 1 && (
@@ -194,6 +198,8 @@ function DashboardContent() {
 
       <MeetingsList
         meetings={meetings}
+        isLoading={meetingsQuery.isLoading}
+        isFetching={meetingsQuery.isFetching}
         page={page}
         totalPages={totalPages}
         onPageChange={setPage}

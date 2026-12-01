@@ -8,6 +8,7 @@ import {
   useTestIntegration,
 } from "@/hooks/use-settings";
 import { ApiError, calendarApi } from "@/lib/api";
+import { Spinner } from "@/components/ui/ui";
 import { IntegrationRecord, SETTINGS_INPUT_CLASS } from "./types";
 
 interface IntegrationsTabProps {
@@ -36,34 +37,57 @@ export function IntegrationsSettingsTab({
   const testIntegrationMutation = useTestIntegration(activeWorkspaceId);
   const deleteIntegrationMutation = useDeleteIntegration(activeWorkspaceId);
   const disconnectCalendarMutation = useDisconnectCalendar();
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
+  const [connectingCalendar, setConnectingCalendar] = useState(false);
+
+  const disconnectingCalendar = disconnectCalendarMutation.isPending;
 
   async function saveIntegration(
     provider: "slack" | "notion" | "hubspot",
-    payload: { enabled: boolean; webhookUrl?: string | null; config?: Record<string, string> }
+    payload: { enabled: boolean; webhookUrl?: string | null; config?: Record<string, string> },
+    actionType: "save" | "toggle" = "save"
   ) {
-    await saveIntegrationMutation.mutateAsync({ provider, ...payload });
-    onStatus(`${provider} settings saved.`);
+    setPendingAction(`${provider}:${actionType}`);
+    try {
+      await saveIntegrationMutation.mutateAsync({ provider, ...payload });
+      onStatus(`${provider} settings saved.`);
+    } finally {
+      setPendingAction(null);
+    }
   }
 
   async function testIntegration(provider: "slack" | "notion" | "hubspot") {
+    setPendingAction(`${provider}:test`);
     try {
       const data = await testIntegrationMutation.mutateAsync(provider);
       onStatus(data.message ?? `Test completed for ${provider}`);
     } catch (err) {
       onStatus(err instanceof ApiError ? err.message : `Test completed for ${provider}`);
+    } finally {
+      setPendingAction(null);
     }
   }
 
   async function deleteIntegration(provider: "slack" | "notion" | "hubspot") {
-    await deleteIntegrationMutation.mutateAsync(provider);
-    onStatus(`${provider} disconnected.`);
+    setPendingAction(`${provider}:delete`);
+    try {
+      await deleteIntegrationMutation.mutateAsync(provider);
+      onStatus(`${provider} disconnected.`);
+    } finally {
+      setPendingAction(null);
+    }
   }
 
   async function connectGoogleCalendar() {
-    const data = await calendarApi.authUrl();
-    if (data.codeVerifier) sessionStorage.setItem("nudge_pkce_verifier", data.codeVerifier);
-    if (data.state) sessionStorage.setItem("nudge_oauth_state", data.state);
-    if (data.url) window.location.assign(data.url);
+    setConnectingCalendar(true);
+    try {
+      const data = await calendarApi.authUrl();
+      if (data.codeVerifier) sessionStorage.setItem("nudge_pkce_verifier", data.codeVerifier);
+      if (data.state) sessionStorage.setItem("nudge_oauth_state", data.state);
+      if (data.url) window.location.assign(data.url);
+    } finally {
+      setConnectingCalendar(false);
+    }
   }
 
   async function disconnectGoogleCalendar() {
@@ -95,17 +119,21 @@ export function IntegrationsSettingsTab({
         </div>
         <div className="flex items-center gap-2 shrink-0">
           <button
-            onClick={connectGoogleCalendar}
-            className="bg-orange-600 hover:bg-orange-700 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs cursor-pointer"
+            onClick={() => void connectGoogleCalendar()}
+            disabled={connectingCalendar || disconnectingCalendar}
+            className="inline-flex items-center gap-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs cursor-pointer"
           >
-            {calendarConnected ? "Reconnect" : "Connect Calendar"}
+            {connectingCalendar && <Spinner />}
+            {connectingCalendar ? "Connecting..." : calendarConnected ? "Reconnect" : "Connect Calendar"}
           </button>
           {calendarConnected && (
             <button
-              onClick={disconnectGoogleCalendar}
-              className="text-xs font-medium text-red-600 hover:underline px-2 py-2 cursor-pointer"
+              onClick={() => void disconnectGoogleCalendar()}
+              disabled={connectingCalendar || disconnectingCalendar}
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-red-600 hover:underline disabled:opacity-50 px-2 py-2 cursor-pointer"
             >
-              Disconnect
+              {disconnectingCalendar && <Spinner className="h-3 w-3" />}
+              {disconnectingCalendar ? "Disconnecting..." : "Disconnect"}
             </button>
           )}
         </div>
@@ -122,12 +150,17 @@ export function IntegrationsSettingsTab({
           <label className="flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
             <input
               type="checkbox"
+              disabled={pendingAction?.startsWith("slack:")}
               checked={integrations.slack?.enabled ?? false}
               onChange={(e) =>
-                void saveIntegration("slack", {
-                  enabled: e.target.checked,
-                  webhookUrl: slackWebhook || null,
-                })
+                void saveIntegration(
+                  "slack",
+                  {
+                    enabled: e.target.checked,
+                    webhookUrl: slackWebhook || null,
+                  },
+                  "toggle"
+                )
               }
               className="accent-orange-600"
             />
@@ -143,27 +176,33 @@ export function IntegrationsSettingsTab({
             className={`flex-1 min-w-55 ${SETTINGS_INPUT_CLASS}`}
           />
           <button
+            disabled={pendingAction?.startsWith("slack:")}
             onClick={() =>
               void saveIntegration("slack", {
                 enabled: integrations.slack?.enabled ?? true,
                 webhookUrl: slackWebhook || null,
               })
             }
-            className="bg-orange-600 hover:bg-orange-700 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs cursor-pointer"
           >
-            Save
+            {pendingAction === "slack:save" && <Spinner />}
+            {pendingAction === "slack:save" ? "Saving..." : "Save"}
           </button>
           <button
+            disabled={pendingAction?.startsWith("slack:")}
             onClick={() => void testIntegration("slack")}
-            className="bg-white hover:bg-stone-50 border border-stone-200 text-stone-700 font-medium text-sm px-3 py-2 rounded-lg cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-white hover:bg-stone-50 disabled:opacity-50 border border-stone-200 text-stone-700 font-medium text-sm px-3 py-2 rounded-lg cursor-pointer"
           >
-            Test Webhook
+            {pendingAction === "slack:test" && <Spinner className="h-3.5 w-3.5" />}
+            {pendingAction === "slack:test" ? "Testing..." : "Test Webhook"}
           </button>
           <button
+            disabled={pendingAction?.startsWith("slack:")}
             onClick={() => void deleteIntegration("slack")}
-            className="bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 font-medium text-sm px-3 py-2 rounded-lg cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-red-50 hover:bg-red-100 disabled:opacity-50 border border-red-200 text-red-700 font-medium text-sm px-3 py-2 rounded-lg cursor-pointer"
           >
-            Disconnect
+            {pendingAction === "slack:delete" && <Spinner className="h-3.5 w-3.5" />}
+            {pendingAction === "slack:delete" ? "Disconnecting..." : "Disconnect"}
           </button>
         </div>
       </div>
@@ -179,12 +218,17 @@ export function IntegrationsSettingsTab({
           <label className="flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
             <input
               type="checkbox"
+              disabled={pendingAction?.startsWith("notion:")}
               checked={integrations.notion?.enabled ?? false}
               onChange={(e) =>
-                void saveIntegration("notion", {
-                  enabled: e.target.checked,
-                  config: { notionApiKey, notionDatabaseId: notionDbId },
-                })
+                void saveIntegration(
+                  "notion",
+                  {
+                    enabled: e.target.checked,
+                    config: { notionApiKey, notionDatabaseId: notionDbId },
+                  },
+                  "toggle"
+                )
               }
               className="accent-orange-600"
             />
@@ -209,6 +253,7 @@ export function IntegrationsSettingsTab({
         </div>
         <div className="flex flex-wrap gap-2">
           <button
+            disabled={pendingAction?.startsWith("notion:")}
             onClick={() =>
               void saveIntegration("notion", {
                 enabled: integrations.notion?.enabled ?? true,
@@ -216,21 +261,26 @@ export function IntegrationsSettingsTab({
                 config: { notionApiKey, notionDatabaseId: notionDbId },
               })
             }
-            className="bg-orange-600 hover:bg-orange-700 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs cursor-pointer"
           >
-            Save
+            {pendingAction === "notion:save" && <Spinner />}
+            {pendingAction === "notion:save" ? "Saving..." : "Save"}
           </button>
           <button
+            disabled={pendingAction?.startsWith("notion:")}
             onClick={() => void testIntegration("notion")}
-            className="bg-white hover:bg-stone-50 border border-stone-200 text-stone-700 font-medium text-sm px-3 py-2 rounded-lg cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-white hover:bg-stone-50 disabled:opacity-50 border border-stone-200 text-stone-700 font-medium text-sm px-3 py-2 rounded-lg cursor-pointer"
           >
-            Test Connection
+            {pendingAction === "notion:test" && <Spinner className="h-3.5 w-3.5" />}
+            {pendingAction === "notion:test" ? "Testing..." : "Test Connection"}
           </button>
           <button
+            disabled={pendingAction?.startsWith("notion:")}
             onClick={() => void deleteIntegration("notion")}
-            className="bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 font-medium text-sm px-3 py-2 rounded-lg cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-red-50 hover:bg-red-100 disabled:opacity-50 border border-red-200 text-red-700 font-medium text-sm px-3 py-2 rounded-lg cursor-pointer"
           >
-            Disconnect
+            {pendingAction === "notion:delete" && <Spinner className="h-3.5 w-3.5" />}
+            {pendingAction === "notion:delete" ? "Disconnecting..." : "Disconnect"}
           </button>
         </div>
       </div>
@@ -246,12 +296,17 @@ export function IntegrationsSettingsTab({
           <label className="flex items-center gap-2 text-xs font-medium text-stone-700 cursor-pointer">
             <input
               type="checkbox"
+              disabled={pendingAction?.startsWith("hubspot:")}
               checked={integrations.hubspot?.enabled ?? false}
               onChange={(e) =>
-                void saveIntegration("hubspot", {
-                  enabled: e.target.checked,
-                  config: { hubspotAccessToken: hubspotToken },
-                })
+                void saveIntegration(
+                  "hubspot",
+                  {
+                    enabled: e.target.checked,
+                    config: { hubspotAccessToken: hubspotToken },
+                  },
+                  "toggle"
+                )
               }
               className="accent-orange-600"
             />
@@ -267,27 +322,33 @@ export function IntegrationsSettingsTab({
             className={`flex-1 min-w-55 ${SETTINGS_INPUT_CLASS}`}
           />
           <button
+            disabled={pendingAction?.startsWith("hubspot:")}
             onClick={() =>
               void saveIntegration("hubspot", {
                 enabled: integrations.hubspot?.enabled ?? true,
                 config: { hubspotAccessToken: hubspotToken },
               })
             }
-            className="bg-orange-600 hover:bg-orange-700 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs cursor-pointer"
           >
-            Save
+            {pendingAction === "hubspot:save" && <Spinner />}
+            {pendingAction === "hubspot:save" ? "Saving..." : "Save"}
           </button>
           <button
+            disabled={pendingAction?.startsWith("hubspot:")}
             onClick={() => void testIntegration("hubspot")}
-            className="bg-white hover:bg-stone-50 border border-stone-200 text-stone-700 font-medium text-sm px-3 py-2 rounded-lg cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-white hover:bg-stone-50 disabled:opacity-50 border border-stone-200 text-stone-700 font-medium text-sm px-3 py-2 rounded-lg cursor-pointer"
           >
-            Test Connection
+            {pendingAction === "hubspot:test" && <Spinner className="h-3.5 w-3.5" />}
+            {pendingAction === "hubspot:test" ? "Testing..." : "Test Connection"}
           </button>
           <button
+            disabled={pendingAction?.startsWith("hubspot:")}
             onClick={() => void deleteIntegration("hubspot")}
-            className="bg-red-50 hover:bg-red-100 border border-red-200 text-red-700 font-medium text-sm px-3 py-2 rounded-lg cursor-pointer"
+            className="inline-flex items-center gap-1.5 bg-red-50 hover:bg-red-100 disabled:opacity-50 border border-red-200 text-red-700 font-medium text-sm px-3 py-2 rounded-lg cursor-pointer"
           >
-            Disconnect
+            {pendingAction === "hubspot:delete" && <Spinner className="h-3.5 w-3.5" />}
+            {pendingAction === "hubspot:delete" ? "Disconnecting..." : "Disconnect"}
           </button>
         </div>
       </div>
