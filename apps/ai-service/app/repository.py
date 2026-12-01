@@ -1,15 +1,26 @@
 import uuid
 from typing import Any, Dict, List
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import psycopg2
 from app.config import settings
 from app.schemas import MeetingAnalysis
+
+
+def sanitize_pg_dsn(dsn: str) -> str:
+    """Strips Prisma-specific query parameters (e.g. pgbouncer) unsupported by libpq/psycopg2."""
+    parts = urlsplit(dsn)
+    if not parts.query:
+        return dsn
+    blocked = {"pgbouncer", "connection_limit", "pool_timeout", "schema"}
+    kept = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in blocked]
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(kept), parts.fragment))
 
 
 def fetch_meeting_context(meeting_id: str) -> Dict[str, Any]:
     if not settings.DATABASE_URL:
         return {}
 
-    conn = psycopg2.connect(settings.DATABASE_URL)
+    conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL))
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -62,7 +73,7 @@ def persist_to_postgres(
         return
     summary_text = "\n".join(f"• {s}" for s in analysis.summary)
 
-    conn = psycopg2.connect(settings.DATABASE_URL)
+    conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL))
     try:
         with conn:
             with conn.cursor() as cur:
@@ -107,7 +118,7 @@ def persist_to_postgres(
 def mark_meeting_failed(meeting_id: str) -> None:
     if not settings.DATABASE_URL:
         return
-    conn = psycopg2.connect(settings.DATABASE_URL)
+    conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL))
     try:
         with conn:
             with conn.cursor() as cur:

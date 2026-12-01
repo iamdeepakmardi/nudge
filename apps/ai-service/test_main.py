@@ -44,6 +44,14 @@ class AIServicePipelineTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(published["title"], "Weekly Sync")
         self.assertEqual(published["slackWebhookUrl"], "https://hooks.slack.com/services/T/B/X")
 
+    def test_sanitize_pg_dsn_strips_pgbouncer(self):
+        from app.repository import sanitize_pg_dsn
+
+        cleaned = sanitize_pg_dsn(
+            "postgresql://u:p@host:6543/postgres?pgbouncer=true&sslmode=require"
+        )
+        self.assertEqual(cleaned, "postgresql://u:p@host:6543/postgres?sslmode=require")
+
 
 if __name__ == "__main__":
     unittest.main()

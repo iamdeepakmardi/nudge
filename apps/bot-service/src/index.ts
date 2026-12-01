@@ -19,7 +19,6 @@ app.use(
   })
 );
 app.use(obs.expressMetricsMiddleware());
-
 let natsConn: NatsConnection | null = null;
 const provider = createBotProvider();
 const repo = new PrismaBotRepository();

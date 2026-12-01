@@ -5,6 +5,7 @@ import hmac
 import json
 import logging
 import time
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import uuid
 from typing import Any, Dict, List, Optional, Tuple
 import boto3
@@ -29,6 +30,9 @@ class Settings(BaseSettings):
     PORT: int = 5001
     JWT_SECRET: str = ""
     DEEPGRAM_API_KEY: str = ""
+    GROQ_API_KEY: str = ""
+    GROQ_WHISPER_MODEL: str = "whisper-large-v3-turbo"
+    GROQ_WHISPER_LANGUAGE: str = "en"
     NATS_URL: str = "nats://localhost:4222"
     MONGO_URL: str = "mongodb://localhost:27017"
     MONGO_DB: str = "nudge"
@@ -89,6 +93,7 @@ def capture_backend_error(err_type: str, exc: Exception, **context: Any) -> None
             sentry_sdk.capture_exception(exc)
 
 has_real_deepgram = bool(settings.DEEPGRAM_API_KEY and settings.DEEPGRAM_API_KEY != "dev-placeholder")
+has_real_groq = bool(settings.GROQ_API_KEY)
 dg_client = DeepgramClient(api_key=settings.DEEPGRAM_API_KEY) if has_real_deepgram else None
 mongo_client = AsyncIOMotorClient(settings.MONGO_URL)
 db = mongo_client[settings.MONGO_DB]
@@ -158,6 +163,16 @@ class TranscribeUrlRequest(BaseModel):
     recordingUrl: str
 
 
+def sanitize_pg_dsn(dsn: str) -> str:
+    """Strips Prisma-specific query parameters (e.g. pgbouncer) unsupported by libpq/psycopg2."""
+    parts = urlsplit(dsn)
+    if not parts.query:
+        return dsn
+    blocked = {"pgbouncer", "connection_limit", "pool_timeout", "schema"}
+    kept = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in blocked]
+    return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(kept), parts.fragment))
+
+
 def sync_segments_to_postgres_sync(
     meeting_id: str,
     segments: List[Dict[str, Any]],
@@ -166,7 +181,7 @@ def sync_segments_to_postgres_sync(
 ) -> None:
     if not settings.DATABASE_URL:
         return
-    conn = psycopg2.connect(settings.DATABASE_URL)
+    conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL))
     try:
         with conn:
             with conn.cursor() as cur:
@@ -255,6 +270,7 @@ async def health():
         "status": "ok",
         "service": "transcription-service",
         "deepgramConfigured": has_real_deepgram,
+        "groqConfigured": has_real_groq,
         "mongo": mongo_status,
     }
 
@@ -385,16 +401,92 @@ def _infer_media_ext(url: str, content_type: str) -> str:
     return "mp4"
 
 
+def _extract_segments_from_groq(meeting_id: str, data: Dict[str, Any]) -> List[Dict[str, Any]]:
+    raw_segments = data.get("segments") or []
+    segments: List[Dict[str, Any]] = []
+    for seg in raw_segments:
+        text = (seg.get("text") or "").strip()
+        if not text:
+            continue
+        start_ms = int(float(seg.get("start", 0)) * 1000)
+        end_ms = int(float(seg.get("end", max(0.5, float(seg.get("start", 0)) + 0.5))) * 1000)
+        avg_logprob = seg.get("avg_logprob")
+        confidence = (
+            round(min(0.99, max(0.5, 1.0 + float(avg_logprob))), 3)
+            if isinstance(avg_logprob, (int, float))
+            else 0.95
+        )
+        segments.append(
+            {
+                "id": str(uuid.uuid4()),
+                "meetingId": meeting_id,
+                "speaker": "Speaker 0",
+                "text": text,
+                "startTimeMs": start_ms,
+                "endTimeMs": max(start_ms + 100, end_ms),
+                "confidence": confidence,
+                "isFinal": True,
+            }
+        )
+    if segments:
+        return segments
+
+    full_text = (data.get("text") or "").strip()
+    if full_text:
+        duration_ms = int(float(data.get("duration") or 1.0) * 1000)
+        return [
+            {
+                "id": str(uuid.uuid4()),
+                "meetingId": meeting_id,
+                "speaker": "Speaker 0",
+                "text": full_text,
+                "startTimeMs": 0,
+                "endTimeMs": max(500, duration_ms),
+                "confidence": 0.95,
+                "isFinal": True,
+            }
+        ]
+    return []
+
+
+async def _transcribe_with_groq(
+    meeting_id: str,
+    audio_bytes: bytes,
+    content_type: str,
+    ext: str,
+) -> List[Dict[str, Any]]:
+    form_data: Dict[str, str] = {
+        "model": settings.GROQ_WHISPER_MODEL,
+        "response_format": "verbose_json",
+    }
+    if settings.GROQ_WHISPER_LANGUAGE:
+        form_data["language"] = settings.GROQ_WHISPER_LANGUAGE
+
+    async with httpx.AsyncClient(timeout=120.0) as client:
+        resp = await client.post(
+            "https://api.groq.com/openai/v1/audio/transcriptions",
+            headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"},
+            data=form_data,
+            files={"file": (f"recording.{ext}", audio_bytes, content_type)},
+        )
+        if resp.status_code >= 400:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Groq Whisper transcription failed ({resp.status_code}): {resp.text}",
+            )
+        return _extract_segments_from_groq(meeting_id, resp.json())
+
+
 async def _transcribe_audio_bytes(
     meeting_id: str,
     audio_bytes: bytes,
     content_type: str,
     ext: str,
 ) -> Dict[str, Any]:
-    if not dg_client:
+    if not dg_client and not has_real_groq:
         raise HTTPException(
             status_code=503,
-            detail="DEEPGRAM_API_KEY is not configured. Real transcription requires a valid Deepgram API key.",
+            detail="Neither DEEPGRAM_API_KEY nor GROQ_API_KEY is configured for transcription.",
         )
     if not audio_bytes:
         raise HTTPException(status_code=400, detail="Audio payload is empty.")
@@ -404,15 +496,25 @@ async def _transcribe_audio_bytes(
     )
     recording_key, recording_url = uploaded if uploaded else (None, None)
 
-    response = await asyncio.to_thread(
-        dg_client.listen.v1.media.transcribe_file,
-        request=audio_bytes,
-        model="nova-2",
-        smart_format=True,
-        diarize=True,
-        utterances=True,
-    )
-    segments = _extract_segments_from_deepgram(meeting_id, response)
+    segments: List[Dict[str, Any]] = []
+    if dg_client:
+        try:
+            response = await asyncio.to_thread(
+                dg_client.listen.v1.media.transcribe_file,
+                request=audio_bytes,
+                model="nova-2",
+                smart_format=True,
+                diarize=True,
+                utterances=True,
+            )
+            segments = _extract_segments_from_deepgram(meeting_id, response)
+        except Exception as exc:
+            if not has_real_groq:
+                raise
+            logger.warning("Deepgram failed (%s); falling back to Groq Whisper", exc)
+            segments = await _transcribe_with_groq(meeting_id, audio_bytes, content_type, ext)
+    else:
+        segments = await _transcribe_with_groq(meeting_id, audio_bytes, content_type, ext)
 
     await save_and_publish_segments(
         meeting_id,
@@ -433,10 +535,10 @@ async def transcribe_file(
     meeting_id: str = Query(...),
     file: UploadFile = File(...),
 ):
-    if not dg_client:
+    if not dg_client and not has_real_groq:
         raise HTTPException(
             status_code=503,
-            detail="DEEPGRAM_API_KEY is not configured. Real transcription requires a valid Deepgram API key.",
+            detail="Neither DEEPGRAM_API_KEY nor GROQ_API_KEY is configured for transcription.",
         )
 
     audio_bytes = await file.read()
@@ -450,10 +552,10 @@ async def transcribe_file(
 
 @app.post("/transcribe/url")
 async def transcribe_url(req: TranscribeUrlRequest):
-    if not dg_client:
+    if not dg_client and not has_real_groq:
         raise HTTPException(
             status_code=503,
-            detail="DEEPGRAM_API_KEY is not configured. Real transcription requires a valid Deepgram API key.",
+            detail="Neither DEEPGRAM_API_KEY nor GROQ_API_KEY is configured for transcription.",
         )
 
     async with httpx.AsyncClient(timeout=120.0, follow_redirects=True) as client:
@@ -511,7 +613,7 @@ def verify_jwt_token(token: str) -> Optional[str]:
 def verify_meeting_access_sync(user_id: str, meeting_id: str) -> bool:
     if not settings.DATABASE_URL:
         return False
-    conn = psycopg2.connect(settings.DATABASE_URL)
+    conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL))
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -567,8 +669,8 @@ async def ws_transcribe_live(websocket: WebSocket, meeting_id: str):
         await websocket.close(code=1008, reason="Forbidden or meeting not found")
         return
 
-    if not has_real_deepgram:
-        await websocket.close(code=1011, reason="DEEPGRAM_API_KEY is not configured")
+    if not has_real_deepgram and not has_real_groq:
+        await websocket.close(code=1011, reason="No transcription provider configured")
         return
 
     await websocket.accept()
@@ -585,62 +687,94 @@ async def ws_transcribe_live(websocket: WebSocket, meeting_id: str):
         "wss://api.deepgram.com/v1/listen"
         "?model=nova-2&smart_format=true&diarize=true&interim_results=true"
     )
-    try:
-        async with websockets.connect(
-            dg_url,
-            additional_headers={"Authorization": f"Token {settings.DEEPGRAM_API_KEY}"},
-        ) as dg_ws:
-            async def forward_from_deepgram():
-                async for raw in dg_ws:
-                    data = json.loads(raw)
-                    channel = data.get("channel", {})
-                    alts = channel.get("alternatives", [])
-                    if not alts:
-                        continue
-                    alt = alts[0]
-                    transcript_text = (alt.get("transcript") or "").strip()
-                    if not transcript_text:
-                        continue
-                    is_final = bool(data.get("is_final", False))
-                    words = alt.get("words") or []
-                    speaker_idx = words[0].get("speaker", 0) if words else 0
-                    start_ms = int(float(data.get("start", 0)) * 1000)
-                    duration_ms = int(float(data.get("duration", 0.5)) * 1000)
-                    seg = {
-                        "id": str(uuid.uuid4()),
-                        "meetingId": meeting_id,
-                        "speaker": f"Speaker {speaker_idx}",
-                        "text": transcript_text,
-                        "startTimeMs": start_ms,
-                        "endTimeMs": start_ms + max(100, duration_ms),
-                        "confidence": float(alt.get("confidence", 0.92)),
-                        "isFinal": is_final,
-                    }
-                    if is_final:
-                        final_segments.append(seg)
+    used_deepgram_ws = False
+    if has_real_deepgram:
+        try:
+            async with websockets.connect(
+                dg_url,
+                additional_headers={"Authorization": f"Token {settings.DEEPGRAM_API_KEY}"},
+            ) as dg_ws:
+                used_deepgram_ws = True
+
+                async def forward_from_deepgram():
+                    async for raw in dg_ws:
+                        data = json.loads(raw)
+                        channel = data.get("channel", {})
+                        alts = channel.get("alternatives", [])
+                        if not alts:
+                            continue
+                        alt = alts[0]
+                        transcript_text = (alt.get("transcript") or "").strip()
+                        if not transcript_text:
+                            continue
+                        is_final = bool(data.get("is_final", False))
+                        words = alt.get("words") or []
+                        speaker_idx = words[0].get("speaker", 0) if words else 0
+                        start_ms = int(float(data.get("start", 0)) * 1000)
+                        duration_ms = int(float(data.get("duration", 0.5)) * 1000)
+                        seg = {
+                            "id": str(uuid.uuid4()),
+                            "meetingId": meeting_id,
+                            "speaker": f"Speaker {speaker_idx}",
+                            "text": transcript_text,
+                            "startTimeMs": start_ms,
+                            "endTimeMs": start_ms + max(100, duration_ms),
+                            "confidence": float(alt.get("confidence", 0.92)),
+                            "isFinal": is_final,
+                        }
+                        if is_final:
+                            final_segments.append(seg)
+                        if nc:
+                            await nc.publish("transcript.chunk", json.dumps(seg).encode())
+                        await websocket.send_json({"type": "transcript.chunk", "payload": seg})
+
+                reader_task = asyncio.create_task(forward_from_deepgram())
+                try:
+                    while True:
+                        msg = await websocket.receive()
+                        if msg.get("type") == "websocket.disconnect":
+                            break
+                        if "bytes" in msg and msg["bytes"]:
+                            chunk = msg["bytes"]
+                            audio_buffer.extend(chunk)
+                            await dg_ws.send(chunk)
+                        elif "text" in msg and msg["text"] == "STOP":
+                            await dg_ws.send(json.dumps({"type": "CloseStream"}))
+                            break
+                except WebSocketDisconnect:
+                    pass
+                finally:
+                    reader_task.cancel()
+        except Exception as exc:
+            capture_backend_error("deepgram_ws", exc, meetingId=meeting_id)
+
+    if not used_deepgram_ws and has_real_groq:
+        try:
+            while True:
+                msg = await websocket.receive()
+                if msg.get("type") == "websocket.disconnect":
+                    break
+                if "bytes" in msg and msg["bytes"]:
+                    audio_buffer.extend(msg["bytes"])
+                elif "text" in msg and msg["text"] == "STOP":
+                    break
+        except WebSocketDisconnect:
+            pass
+
+        if audio_buffer:
+            try:
+                final_segments = await _transcribe_with_groq(
+                    meeting_id, bytes(audio_buffer), "audio/webm", "webm"
+                )
+                for seg in final_segments:
                     if nc:
                         await nc.publish("transcript.chunk", json.dumps(seg).encode())
-                    await websocket.send_json({"type": "transcript.chunk", "payload": seg})
-
-            reader_task = asyncio.create_task(forward_from_deepgram())
-            try:
-                while True:
-                    msg = await websocket.receive()
-                    if msg.get("type") == "websocket.disconnect":
-                        break
-                    if "bytes" in msg and msg["bytes"]:
-                        chunk = msg["bytes"]
-                        audio_buffer.extend(chunk)
-                        await dg_ws.send(chunk)
-                    elif "text" in msg and msg["text"] == "STOP":
-                        await dg_ws.send(json.dumps({"type": "CloseStream"}))
-                        break
-            except WebSocketDisconnect:
-                pass
-            finally:
-                reader_task.cancel()
-    except Exception as exc:
-        capture_backend_error("deepgram_ws", exc, meetingId=meeting_id)
+                    try:
+                        await websocket.send_json({"type": "transcript.chunk", "payload": seg})
+                    except Exception:
+                        pass
+            except Exception as exc:
+                capture_backend_error("groq_ws_fallback", exc, meetingId=meeting_id)
 
     uploaded = await asyncio.to_thread(
         s3_storage.upload_audio_sync, meeting_id, bytes(audio_buffer), "audio/webm", "webm"

@@ -37,15 +37,15 @@ class TranscriptionServiceTests(unittest.IsolatedAsyncioTestCase):
         import io
 
         upload = UploadFile(filename="test.webm", file=io.BytesIO(b"fake-audio"))
-        with patch.object(ts_main, "dg_client", None):
+        with patch.object(ts_main, "dg_client", None), patch.object(ts_main, "has_real_groq", False):
             with self.assertRaises(HTTPException) as ctx:
                 await ts_main.transcribe_file(meeting_id="m-1", file=upload)
             self.assertEqual(ctx.exception.status_code, 503)
 
-    async def test_transcribe_url_requires_real_deepgram(self):
+    async def test_transcribe_url_requires_provider(self):
         from fastapi import HTTPException
 
-        with patch.object(ts_main, "dg_client", None):
+        with patch.object(ts_main, "dg_client", None), patch.object(ts_main, "has_real_groq", False):
             with self.assertRaises(HTTPException) as ctx:
                 await ts_main.transcribe_url(
                     ts_main.TranscribeUrlRequest(
@@ -54,6 +54,26 @@ class TranscriptionServiceTests(unittest.IsolatedAsyncioTestCase):
                     )
                 )
             self.assertEqual(ctx.exception.status_code, 503)
+
+    def test_extract_segments_from_groq(self):
+        segs = ts_main._extract_segments_from_groq(
+            "m-1",
+            {
+                "segments": [
+                    {"start": 0.2, "end": 3.4, "text": " Tomorrow task is to complete the NAZ application.", "avg_logprob": -0.15}
+                ]
+            },
+        )
+        self.assertEqual(len(segs), 1)
+        self.assertEqual(segs[0]["text"], "Tomorrow task is to complete the NAZ application.")
+        self.assertEqual(segs[0]["startTimeMs"], 200)
+        self.assertEqual(segs[0]["endTimeMs"], 3400)
+
+    def test_sanitize_pg_dsn_strips_pgbouncer(self):
+        cleaned = ts_main.sanitize_pg_dsn(
+            "postgresql://u:p@host:6543/postgres?pgbouncer=true&sslmode=require&connection_limit=5"
+        )
+        self.assertEqual(cleaned, "postgresql://u:p@host:6543/postgres?sslmode=require")
 
     def test_extract_segments_falls_back_to_channel_transcript(self):
         class FakeAlt:
