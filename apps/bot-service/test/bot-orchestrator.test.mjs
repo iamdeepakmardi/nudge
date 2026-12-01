@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import test from "node:test";
 import pino from "pino";
 import { SimulatedBotProvider } from "../dist/providers/bot-provider.js";
 import { BotOrchestrator } from "../dist/services/bot-orchestrator.js";
+import { verifyRecallWebhookSignature } from "../dist/services/recall-webhook.js";
 
 test("BotOrchestrator joins and leaves with SimulatedBotProvider", async () => {
   const state = new Map();
@@ -81,4 +83,69 @@ test("BotOrchestrator does not invoke /transcribe/demo on join", async () => {
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("verifyRecallWebhookSignature validates Svix/Standard Webhooks signatures", () => {
+  const secretKey = crypto.randomBytes(32);
+  const secret = `whsec_${secretKey.toString("base64")}`;
+  const rawBody = JSON.stringify({ event: "bot.in_call_recording" });
+  const id = "msg_123";
+  const ts = String(Math.floor(Date.now() / 1000));
+  const sig = crypto.createHmac("sha256", secretKey).update(`${id}.${ts}.${rawBody}`).digest("base64");
+
+  assert.equal(
+    verifyRecallWebhookSignature(
+      rawBody,
+      { "webhook-id": id, "webhook-timestamp": ts, "webhook-signature": `v1,${sig}` },
+      secret
+    ),
+    true
+  );
+
+  assert.equal(
+    verifyRecallWebhookSignature(
+      rawBody,
+      { "webhook-id": id, "webhook-timestamp": ts, "webhook-signature": "v1,invalid" },
+      secret
+    ),
+    false
+  );
+});
+
+test("BotOrchestrator.handleRecallWebhook updates state for Recall v1 bot payload", async () => {
+  const state = new Map();
+  const mockRepo = {
+    async updateMeetingBotState(meetingId, data) {
+      state.set(meetingId, { ...(state.get(meetingId) ?? {}), ...data });
+    },
+    async getMeetingBotState(meetingId) {
+      return state.get(meetingId) ?? null;
+    },
+  };
+
+  const published = [];
+  const orchestrator = new BotOrchestrator(
+    new SimulatedBotProvider(),
+    mockRepo,
+    pino({ level: "silent" }),
+    () => ({
+      publish(subject, data) {
+        published.push({ subject, data: JSON.parse(new TextDecoder().decode(data)) });
+      },
+    })
+  );
+
+  await orchestrator.handleRecallWebhook({
+    event: "bot.in_call_recording",
+    data: {
+      bot: {
+        id: "recall_bot_1",
+        metadata: { meetingId: "33333333-3333-4333-8333-333333333333" },
+      },
+      data: { code: "in_call_recording" },
+    },
+  });
+
+  assert.equal(state.get("33333333-3333-4333-8333-333333333333").botStatus, "recording");
+  assert.equal(published[0].data.status, "recording");
 });

@@ -115,6 +115,7 @@ services:
       - "4001:4001"
     environment:
       PORT: 4001
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
       NATS_URL: nats://nats:4222
       JWT_SECRET: ${JWT_SECRET:-nudge-dev-secret-change-in-prod}
       SENTRY_DSN: ${SENTRY_DSN:-}
@@ -244,6 +245,7 @@ services:
       NATS_URL: nats://nats:4222
       RECALL_API_KEY: ${RECALL_API_KEY:-}
       RECALL_REGION: ${RECALL_REGION:-us-west-2}
+      RECALL_WEBHOOK_SECRET: ${RECALL_WEBHOOK_SECRET:-}
       TRANSCRIPTION_SERVICE_URL: http://transcription-service:5001
       AI_SERVICE_URL: http://ai-service:5002
       SENTRY_DSN: ${SENTRY_DSN:-}

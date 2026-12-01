@@ -6,11 +6,18 @@ import { BotJoinRequestSchema } from "@nudge/types";
 import { env } from "./config/env.js";
 import { createBotProvider } from "./providers/bot-provider.js";
 import { BotOrchestrator, PrismaBotRepository } from "./services/bot-orchestrator.js";
+import { verifyRecallWebhookSignature } from "./services/recall-webhook.js";
 
 const obs = initObservability({ serviceName: "bot-service" });
 const logger = obs.logger;
 const app: Express = express();
-app.use(express.json());
+app.use(
+  express.json({
+    verify: (req, _res, buf) => {
+      (req as express.Request & { rawBody?: Buffer }).rawBody = buf;
+    },
+  })
+);
 app.use(obs.expressMetricsMiddleware());
 
 let natsConn: NatsConnection | null = null;
@@ -64,6 +71,13 @@ app.get("/bots/:meetingId/status", async (req, res) => {
 });
 
 app.post("/webhooks/recall", async (req, res) => {
+  if (env.RECALL_WEBHOOK_SECRET) {
+    const rawBody = (req as express.Request & { rawBody?: Buffer }).rawBody ?? JSON.stringify(req.body ?? {});
+    if (!verifyRecallWebhookSignature(rawBody, req.headers, env.RECALL_WEBHOOK_SECRET)) {
+      res.status(401).json({ error: "Invalid webhook signature" });
+      return;
+    }
+  }
   await orchestrator.handleRecallWebhook(req.body);
   res.json({ received: true });
 });
