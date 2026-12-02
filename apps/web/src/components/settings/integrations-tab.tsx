@@ -51,6 +51,8 @@ export function IntegrationsSettingsTab({
     try {
       await saveIntegrationMutation.mutateAsync({ provider, ...payload });
       onStatus(`${provider} settings saved.`);
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : `Failed to save ${provider} settings.`);
     } finally {
       setPendingAction(null);
     }
@@ -62,7 +64,7 @@ export function IntegrationsSettingsTab({
       const data = await testIntegrationMutation.mutateAsync(provider);
       onStatus(data.message ?? `Test completed for ${provider}`);
     } catch (err) {
-      onStatus(err instanceof ApiError ? err.message : `Test completed for ${provider}`);
+      onStatus(err instanceof ApiError ? err.message : `Failed to test ${provider}`);
     } finally {
       setPendingAction(null);
     }
@@ -73,6 +75,8 @@ export function IntegrationsSettingsTab({
     try {
       await deleteIntegrationMutation.mutateAsync(provider);
       onStatus(`${provider} disconnected.`);
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : `Failed to disconnect ${provider}.`);
     } finally {
       setPendingAction(null);
     }
@@ -85,6 +89,8 @@ export function IntegrationsSettingsTab({
       if (data.codeVerifier) sessionStorage.setItem("nudge_pkce_verifier", data.codeVerifier);
       if (data.state) sessionStorage.setItem("nudge_oauth_state", data.state);
       if (data.url) window.location.assign(data.url);
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : "Failed to start Google Calendar auth.");
     } finally {
       setConnectingCalendar(false);
     }

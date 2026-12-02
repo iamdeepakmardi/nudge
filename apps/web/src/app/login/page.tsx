@@ -65,8 +65,9 @@ export default function LoginPage() {
           {mode === "login" && (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-medium text-stone-700 mb-1.5">Email</label>
+                <label htmlFor="login-email" className="block text-xs font-medium text-stone-700 mb-1.5">Email</label>
                 <input
+                  id="login-email"
                   type="email"
                   required
                   value={email}
@@ -76,8 +77,9 @@ export default function LoginPage() {
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-stone-700 mb-1.5">Password</label>
+                <label htmlFor="login-password" className="block text-xs font-medium text-stone-700 mb-1.5">Password</label>
                 <input
+                  id="login-password"
                   type="password"
                   required
                   value={password}
@@ -88,7 +90,7 @@ export default function LoginPage() {
               </div>
 
               {error && (
-                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+                <p role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 animate-in fade-in duration-150">
                   {error}
                 </p>
               )}

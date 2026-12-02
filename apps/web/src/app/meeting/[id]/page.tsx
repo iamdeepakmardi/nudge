@@ -25,8 +25,11 @@ function MeetingDetailContent() {
   const { workspaces } = useWorkspace();
   const [interim, setInterim] = useState<TranscriptSegment | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [audioObjectUrl, setAudioObjectUrl] = useState<string | null>(null);
-  const [audioError, setAudioError] = useState(false);
+  const [audioState, setAudioState] = useState<{
+    key: string;
+    url: string | null;
+    error: boolean;
+  } | null>(null);
   const [wsStatus, setWsStatus] = useState<
     "connecting" | "connected" | "reconnecting" | "disconnected"
   >("connecting");
@@ -47,8 +50,10 @@ function MeetingDetailContent() {
     void queryClient.invalidateQueries({ queryKey: queryKeys.meetings.transcript(id) });
   }, [id, queryClient]);
 
+  const audioKey = id && meeting?.recordingUrl ? `${id}:${meeting.recordingUrl}` : "";
+
   useEffect(() => {
-    if (!id || !meeting?.recordingUrl) return;
+    if (!id || !meeting?.recordingUrl || !audioKey) return;
     let active = true;
     let objUrl: string | null = null;
     meetingsApi
@@ -56,17 +61,19 @@ function MeetingDetailContent() {
       .then((blob) => {
         if (!active) return;
         objUrl = URL.createObjectURL(blob);
-        setAudioObjectUrl(objUrl);
+        setAudioState({ key: audioKey, url: objUrl, error: false });
       })
       .catch(() => {
-        if (active) setAudioError(true);
+        if (active) setAudioState({ key: audioKey, url: null, error: true });
       });
     return () => {
       active = false;
       if (objUrl) URL.revokeObjectURL(objUrl);
     };
-  }, [id, meeting?.recordingUrl]);
+  }, [id, meeting?.recordingUrl, audioKey]);
 
+  const audioObjectUrl = audioState?.key === audioKey ? audioState.url : null;
+  const audioError = audioState?.key === audioKey ? audioState.error : false;
   const loadingAudio = Boolean(meeting?.recordingUrl) && !audioObjectUrl && !audioError;
 
   const handleLiveSegment = useCallback(
@@ -101,10 +108,20 @@ function MeetingDetailContent() {
     let ws: WebSocket | null = null;
     let timer: ReturnType<typeof setTimeout> | null = null;
     let closed = false;
+    let attempt = 0;
+    const MAX_RETRIES = 8;
 
     function connectWs() {
-      ws = new WebSocket(`${WS_URL}?meetingId=${id}&token=${encodeURIComponent(token!)}`);
-      ws.onopen = () => setWsStatus("connected");
+      const currentToken = localStorage.getItem("nudge_token");
+      if (!currentToken || closed) {
+        setWsStatus("disconnected");
+        return;
+      }
+      ws = new WebSocket(`${WS_URL}?meetingId=${id}&token=${encodeURIComponent(currentToken)}`);
+      ws.onopen = () => {
+        attempt = 0;
+        setWsStatus("connected");
+      };
       ws.onmessage = (event) => {
         let msg: { type?: string; payload?: unknown };
         try {
@@ -122,9 +139,11 @@ function MeetingDetailContent() {
       };
       ws.onerror = () => setWsStatus("reconnecting");
       ws.onclose = () => {
-        if (!closed) {
+        if (!closed && attempt < MAX_RETRIES) {
           setWsStatus("reconnecting");
-          timer = setTimeout(connectWs, 2000);
+          const delayMs = Math.min(16_000, 1000 * 2 ** attempt);
+          attempt += 1;
+          timer = setTimeout(connectWs, delayMs);
         } else {
           setWsStatus("disconnected");
         }
@@ -199,7 +218,10 @@ function MeetingDetailContent() {
           />
 
           {(error || micError) && (
-            <div className="border border-red-200 bg-red-50 text-red-700 text-sm rounded-xl px-4 py-3">
+            <div
+              role="alert"
+              className="border border-red-200 bg-red-50 text-red-700 text-sm rounded-xl px-4 py-3 animate-in fade-in duration-150"
+            >
               {error ?? micError}
             </div>
           )}

@@ -43,11 +43,23 @@ export function useLiveAudioCapture(
       }
       streamRef.current = null;
     }
-    if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
-      wsRef.current.send("STOP");
-      wsRef.current.close();
-    }
+    const ws = wsRef.current;
     wsRef.current = null;
+    if (ws) {
+      ws.onmessage = null;
+      ws.onerror = null;
+      ws.onclose = null;
+      if (ws.readyState === WebSocket.OPEN) {
+        ws.send("STOP");
+        setTimeout(() => {
+          if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+            ws.close();
+          }
+        }, 250);
+      } else if (ws.readyState === WebSocket.CONNECTING) {
+        ws.close();
+      }
+    }
     setRecording(false);
 
     const recorder = mediaRecorderRef.current;
@@ -142,6 +154,13 @@ export function useLiveAudioCapture(
       ws.onerror = () => {
         setMicError("Live transcription WebSocket connection failed.");
         stopCapture();
+      };
+
+      ws.onclose = () => {
+        if (wsRef.current === ws) {
+          setMicError("Live transcription connection closed.");
+          stopCapture();
+        }
       };
     } catch (err) {
       setMicError(err instanceof Error ? err.message : "Microphone permission denied");

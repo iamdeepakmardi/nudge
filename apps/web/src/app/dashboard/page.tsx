@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { CalendarEventsCard } from "@/components/dashboard/calendar-events-card";
@@ -15,28 +15,36 @@ import {
   useMeetings,
 } from "@/hooks/use-meetings";
 import { useCalendarEvents } from "@/hooks/use-settings";
-import { Plus, Search } from "lucide-react";
+import { ApiError } from "@/lib/api";
+import { Plus, Search, X } from "lucide-react";
 import { Spinner } from "@/components/ui/ui";
 
 function DashboardContent() {
   const { workspaces, activeWorkspaceId } = useWorkspace();
   const [workspaceFilter, setWorkspaceFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<(typeof STATUSES)[number]>("all");
   const [page, setPage] = useState(1);
   const [title, setTitle] = useState("");
   const [meetingUrl, setMeetingUrl] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<DashboardMeeting | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query), 250);
+    return () => clearTimeout(timer);
+  }, [query]);
 
   const meetingsQuery = useMeetings({
-    q: query,
+    q: debouncedQuery,
     status: statusFilter,
     workspaceId: workspaceFilter,
     page,
     limit: 12,
   });
   const searchQuery = useMeetingSearch({
-    q: query,
+    q: debouncedQuery,
     status: statusFilter,
     workspaceId: workspaceFilter,
   });
@@ -47,7 +55,7 @@ function DashboardContent() {
   const meetings = meetingsQuery.data?.meetings ?? [];
   const totalPages = meetingsQuery.data?.pagination?.totalPages ?? 1;
   const searchMatches =
-    query.trim().length >= 2 ? (searchQuery.data?.meetings ?? null) : null;
+    debouncedQuery.trim().length >= 2 ? (searchQuery.data?.meetings ?? null) : null;
   const calendarEvents = Array.isArray(calendarQuery.data?.events)
     ? calendarQuery.data.events
     : [];
@@ -55,13 +63,18 @@ function DashboardContent() {
   const deleting = deleteMeetingMutation.isPending;
 
   async function createMeeting(meetingTitle: string, url: string) {
-    await createMeetingMutation.mutateAsync({
-      title: meetingTitle,
-      meetingUrl: url,
-      ...(activeWorkspaceId ? { workspaceId: activeWorkspaceId } : {}),
-    });
-    setTitle("");
-    setMeetingUrl("");
+    setActionError(null);
+    try {
+      await createMeetingMutation.mutateAsync({
+        title: meetingTitle,
+        meetingUrl: url,
+        ...(activeWorkspaceId ? { workspaceId: activeWorkspaceId } : {}),
+      });
+      setTitle("");
+      setMeetingUrl("");
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "Failed to create meeting.");
+    }
   }
 
   async function handleCreate(e: React.FormEvent) {
@@ -70,8 +83,13 @@ function DashboardContent() {
   }
 
   async function deleteMeeting(meetingId: string) {
-    await deleteMeetingMutation.mutateAsync(meetingId);
-    setDeleteTarget(null);
+    setActionError(null);
+    try {
+      await deleteMeetingMutation.mutateAsync(meetingId);
+      setDeleteTarget(null);
+    } catch (err) {
+      setActionError(err instanceof ApiError ? err.message : "Failed to delete meeting.");
+    }
   }
 
   return (
@@ -90,6 +108,7 @@ function DashboardContent() {
         <input
           type="text"
           required
+          aria-label="Meeting title"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Meeting title (e.g. Sprint Planning)"
@@ -98,6 +117,7 @@ function DashboardContent() {
         <input
           type="url"
           required
+          aria-label="Meeting URL"
           value={meetingUrl}
           onChange={(e) => setMeetingUrl(e.target.value)}
           placeholder="https://meet.google.com/abc-defg-hij"
@@ -113,6 +133,23 @@ function DashboardContent() {
         </button>
       </form>
 
+      {actionError && (
+        <div
+          role="alert"
+          className="mb-6 border border-red-200 bg-red-50 text-red-700 text-sm rounded-xl px-4 py-2.5 flex items-center justify-between gap-2 animate-in fade-in duration-150"
+        >
+          <span>{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            aria-label="Dismiss error"
+            className="p-1 text-red-600 hover:text-red-900 rounded cursor-pointer"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
       <CalendarEventsCard events={calendarEvents} onScheduleBot={createMeeting} />
 
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
@@ -120,6 +157,7 @@ function DashboardContent() {
           <Search className="h-4 w-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
+            aria-label="Search meetings and transcripts"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -128,13 +166,14 @@ function DashboardContent() {
             placeholder="Search titles, summaries, and full-text transcripts..."
             className="w-full pl-10 pr-9 py-2 bg-white border border-stone-200 rounded-lg text-sm text-stone-900 placeholder:text-stone-400 shadow-2xs focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15"
           />
-          {query.trim().length >= 2 && searchQuery.isFetching && (
+          {debouncedQuery.trim().length >= 2 && searchQuery.isFetching && (
             <Spinner className="h-4 w-4 text-orange-600 absolute right-3 top-1/2 -translate-y-1/2" />
           )}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           {workspaces.length > 1 && (
             <select
+              aria-label="Filter by workspace"
               value={workspaceFilter}
               onChange={(e) => {
                 setWorkspaceFilter(e.target.value);
@@ -200,6 +239,8 @@ function DashboardContent() {
         meetings={meetings}
         isLoading={meetingsQuery.isLoading}
         isFetching={meetingsQuery.isFetching}
+        isError={meetingsQuery.isError}
+        onRetry={() => void meetingsQuery.refetch()}
         page={page}
         totalPages={totalPages}
         onPageChange={setPage}

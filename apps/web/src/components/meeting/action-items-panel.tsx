@@ -6,6 +6,7 @@ import {
   useDeleteActionItem,
   useUpdateActionItem,
 } from "@/hooks/use-meetings";
+import { ApiError } from "@/lib/api";
 import { CheckCircle2, Circle, Pencil, Plus, Trash2 } from "lucide-react";
 import { Spinner } from "@/components/ui/ui";
 import { ActionItem, WorkspacePerson } from "./types";
@@ -35,6 +36,7 @@ export function ActionItemsPanel({
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [panelError, setPanelError] = useState<string | null>(null);
 
   const createActionItemMutation = useCreateActionItem(meetingId);
   const updateActionItemMutation = useUpdateActionItem(meetingId);
@@ -44,23 +46,31 @@ export function ActionItemsPanel({
   async function createActionItem(e: React.FormEvent) {
     e.preventDefault();
     if (!newTask.trim()) return;
+    setPanelError(null);
     const selectedPerson = workspacePeople.find((p) => p.id === newAssigneeId);
-    await createActionItemMutation.mutateAsync({
-      task: newTask.trim(),
-      assigneeId: newAssigneeId || null,
-      ownerName: selectedPerson?.name ?? (newOwner.trim() || "Unassigned"),
-      deadline: newDeadline.trim() || undefined,
-    });
-    setNewTask("");
-    setNewAssigneeId("");
-    setNewOwner("");
-    setNewDeadline("");
+    try {
+      await createActionItemMutation.mutateAsync({
+        task: newTask.trim(),
+        assigneeId: newAssigneeId || null,
+        ownerName: selectedPerson?.name ?? (newOwner.trim() || "Unassigned"),
+        deadline: newDeadline.trim() || undefined,
+      });
+      setNewTask("");
+      setNewAssigneeId("");
+      setNewOwner("");
+      setNewDeadline("");
+    } catch (err) {
+      setPanelError(err instanceof ApiError ? err.message : "Failed to create action item.");
+    }
   }
 
   async function toggleActionItem(itemId: string, done: boolean) {
+    setPanelError(null);
     setTogglingId(itemId);
     try {
       await updateActionItemMutation.mutateAsync({ itemId, done: !done });
+    } catch (err) {
+      setPanelError(err instanceof ApiError ? err.message : "Failed to update action item.");
     } finally {
       setTogglingId(null);
     }
@@ -68,6 +78,7 @@ export function ActionItemsPanel({
 
   async function saveActionItemEdit(itemId: string) {
     if (!editItemTask.trim()) return;
+    setPanelError(null);
     const selectedPerson = workspacePeople.find((p) => p.id === editItemAssigneeId);
     setSavingId(itemId);
     try {
@@ -79,15 +90,20 @@ export function ActionItemsPanel({
         deadline: editItemDeadline.trim() || null,
       });
       setEditingItemId(null);
+    } catch (err) {
+      setPanelError(err instanceof ApiError ? err.message : "Failed to save action item.");
     } finally {
       setSavingId(null);
     }
   }
 
   async function deleteActionItem(itemId: string) {
+    setPanelError(null);
     setDeletingId(itemId);
     try {
       await deleteActionItemMutation.mutateAsync(itemId);
+    } catch (err) {
+      setPanelError(err instanceof ApiError ? err.message : "Failed to delete action item.");
     } finally {
       setDeletingId(null);
     }
@@ -97,11 +113,18 @@ export function ActionItemsPanel({
     <div className="border border-stone-200 bg-white rounded-2xl p-5 shadow-xs">
       <h2 className="font-semibold text-stone-900 mb-3">Action Items</h2>
 
+      {panelError && (
+        <p role="alert" className="mb-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+          {panelError}
+        </p>
+      )}
+
       {canEdit && (
         <form onSubmit={createActionItem} className="grid sm:grid-cols-4 gap-2 mb-4">
           <input
             type="text"
             required
+            aria-label="New action item task"
             value={newTask}
             onChange={(e) => setNewTask(e.target.value)}
             placeholder="New action item..."
@@ -109,6 +132,7 @@ export function ActionItemsPanel({
           />
           {workspacePeople.length > 0 ? (
             <select
+              aria-label="Assignee"
               value={newAssigneeId}
               onChange={(e) => {
                 setNewAssigneeId(e.target.value);
@@ -127,6 +151,7 @@ export function ActionItemsPanel({
           ) : (
             <input
               type="text"
+              aria-label="Owner"
               value={newOwner}
               onChange={(e) => setNewOwner(e.target.value)}
               placeholder="Owner"
@@ -136,6 +161,7 @@ export function ActionItemsPanel({
           <div className="flex gap-2">
             <input
               type="text"
+              aria-label="Deadline"
               value={newDeadline}
               onChange={(e) => setNewDeadline(e.target.value)}
               placeholder="Deadline"

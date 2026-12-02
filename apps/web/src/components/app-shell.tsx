@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -112,13 +112,18 @@ function SidebarContent({
   );
 }
 
+const emptySubscribe = () => () => {};
+
 function AppShellInner({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [hasToken] = useState(
-    () => typeof window !== "undefined" && Boolean(localStorage.getItem("nudge_token"))
+  const mounted = useSyncExternalStore(
+    emptySubscribe,
+    () => true,
+    () => false
   );
+  const hasToken = mounted && Boolean(localStorage.getItem("nudge_token"));
   const { data: meData, isLoading, isError } = useCurrentUser(hasToken);
   const resendMutation = useResendVerification();
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
@@ -128,11 +133,21 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   const user = meData?.user ?? null;
 
   useEffect(() => {
+    if (!mounted) return;
     if (!hasToken || isError) {
       clearAuthTokens();
       router.replace("/login");
     }
-  }, [hasToken, isError, router]);
+  }, [mounted, hasToken, isError, router]);
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileMenuOpen]);
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -157,7 +172,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     }
   }
 
-  if (!hasToken || isLoading || !user) {
+  if (!mounted || !hasToken || isLoading || !user) {
     return (
       <div className="min-h-screen bg-stone-50 text-stone-500 flex flex-col items-center justify-center gap-3 text-sm">
         <div className="h-8 w-8 rounded-lg bg-orange-600 text-white flex items-center justify-center animate-pulse">
@@ -180,12 +195,17 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
 
         {/* Mobile Drawer */}
         {mobileMenuOpen && (
-          <div className="fixed inset-0 z-50 md:hidden flex">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Navigation menu"
+            className="fixed inset-0 z-50 md:hidden flex"
+          >
             <div
-              className="fixed inset-0 bg-stone-900/30 backdrop-blur-xs"
+              className="fixed inset-0 bg-stone-900/30 backdrop-blur-xs animate-in fade-in duration-200"
               onClick={() => setMobileMenuOpen(false)}
             />
-            <aside className="relative w-64 max-w-[80vw] bg-white border-r border-stone-200 p-4 flex flex-col justify-between z-10 shadow-xl">
+            <aside className="relative w-64 max-w-[80vw] bg-white border-r border-stone-200 p-4 flex flex-col justify-between z-10 shadow-xl animate-in slide-in-from-left duration-200">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
@@ -257,7 +277,9 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto">{children}</main>
+          <main className="flex-1 p-4 sm:p-6 max-w-6xl w-full mx-auto animate-in fade-in duration-200">
+            {children}
+          </main>
         </div>
       </div>
     </WorkspaceProvider>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import { Spinner } from "@/components/ui/ui";
 import { DashboardMeeting } from "./types";
 
@@ -16,12 +17,34 @@ export function DeleteMeetingModal({
   onCancel,
   onConfirm,
 }: DeleteMeetingModalProps) {
+  useEffect(() => {
+    if (!target) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !deleting) onCancel();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [target, deleting, onCancel]);
+
   if (!target) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="w-full max-w-md border border-stone-200 bg-white rounded-2xl p-6 space-y-4 shadow-xl">
-        <h2 className="text-lg font-semibold text-stone-900">Delete Meeting?</h2>
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="delete-meeting-title"
+      className="fixed inset-0 z-50 bg-stone-900/40 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in duration-150"
+      onClick={() => {
+        if (!deleting) onCancel();
+      }}
+    >
+      <div
+        className="w-full max-w-md border border-stone-200 bg-white rounded-2xl p-6 space-y-4 shadow-xl animate-in zoom-in-95 fade-in duration-150"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <h2 id="delete-meeting-title" className="text-lg font-semibold text-stone-900">
+          Delete Meeting?
+        </h2>
         <p className="text-sm text-stone-600 leading-relaxed">
           Are you sure you want to delete{" "}
           <span className="text-stone-900 font-semibold">{target.title}</span>? This will

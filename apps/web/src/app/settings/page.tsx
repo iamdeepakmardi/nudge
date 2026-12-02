@@ -49,17 +49,27 @@ function SettingsContent() {
   const [activeTab, setActiveTab] = useState<SettingsTab>(() =>
     searchParams.get("calendar") === "connected" ? "integrations" : "profile"
   );
-  const [statusMsg, setStatusMsg] = useState<string | null>(() =>
-    searchParams.get("calendar") === "connected" ? "Google Calendar connected." : null
+  const [statusMsg, setStatusMsg] = useState<{ type: "success" | "error"; text: string } | null>(
+    () =>
+      searchParams.get("calendar") === "connected"
+        ? { type: "success", text: "Google Calendar connected." }
+        : null
   );
   const [exchangingCalendar, setExchangingCalendar] = useState(() => Boolean(searchParams.get("code")));
 
-  const meQuery = useCurrentUser();
-  const integrationsQuery = useIntegrations(activeWorkspaceId);
-  const billingQuery = useBilling();
-  const invoicesQuery = useBillingInvoices();
-  const usageQuery = useBillingUsage();
-  const calendarStatusQuery = useCalendarStatus(!searchParams.get("code"));
+  const setStatus = (msg: string) => {
+    const isErr = /fail|error|could not|invalid|must be|do not match|not found|denied/i.test(msg);
+    setStatusMsg({ type: isErr ? "error" : "success", text: msg });
+  };
+
+  const meQuery = useCurrentUser(activeTab === "profile");
+  const integrationsQuery = useIntegrations(activeWorkspaceId, activeTab === "integrations");
+  const billingQuery = useBilling(activeTab === "billing");
+  const invoicesQuery = useBillingInvoices(activeTab === "billing");
+  const usageQuery = useBillingUsage(activeTab === "billing");
+  const calendarStatusQuery = useCalendarStatus(
+    activeTab === "integrations" && !searchParams.get("code")
+  );
 
   const profileName = meQuery.data?.user?.name ?? "";
   const profileEmail = meQuery.data?.user?.email ?? "";
@@ -96,14 +106,15 @@ function SettingsContent() {
         .then((data) => {
           if (data?.connected) {
             void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.status });
-            setStatusMsg("Google Calendar connected.");
+            setStatusMsg({ type: "success", text: "Google Calendar connected." });
             setActiveTab("integrations");
           }
         })
         .catch((err) => {
-          setStatusMsg(
-            err instanceof ApiError ? err.message : "Failed to connect Google Calendar."
-          );
+          setStatusMsg({
+            type: "error",
+            text: err instanceof ApiError ? err.message : "Failed to connect Google Calendar.",
+          });
         })
         .finally(() => {
           setExchangingCalendar(false);
@@ -155,12 +166,23 @@ function SettingsContent() {
       )}
 
       {statusMsg && (
-        <div className="border border-emerald-200 bg-emerald-50 text-emerald-800 text-sm rounded-xl px-4 py-2.5 flex items-center justify-between gap-2">
-          <span>{statusMsg}</span>
+        <div
+          role={statusMsg.type === "error" ? "alert" : "status"}
+          className={`border text-sm rounded-xl px-4 py-2.5 flex items-center justify-between gap-2 animate-in fade-in duration-150 ${
+            statusMsg.type === "error"
+              ? "border-red-200 bg-red-50 text-red-800"
+              : "border-emerald-200 bg-emerald-50 text-emerald-800"
+          }`}
+        >
+          <span>{statusMsg.text}</span>
           <button
             type="button"
             onClick={() => setStatusMsg(null)}
-            className="p-1 text-emerald-600 hover:text-emerald-900 rounded cursor-pointer"
+            className={`p-1 rounded cursor-pointer ${
+              statusMsg.type === "error"
+                ? "text-red-600 hover:text-red-900"
+                : "text-emerald-600 hover:text-emerald-900"
+            }`}
             aria-label="Dismiss notification"
           >
             <X className="h-3.5 w-3.5" />
@@ -179,7 +201,7 @@ function SettingsContent() {
             key={`${profileName}\0${profileEmail}`}
             initialName={profileName}
             initialEmail={profileEmail}
-            onStatus={setStatusMsg}
+            onStatus={setStatus}
           />
         ))}
 
@@ -190,7 +212,7 @@ function SettingsContent() {
             <Skeleton className="h-56 w-full rounded-2xl" />
           </div>
         ) : (
-          <WorkspaceSettingsTab onStatus={setStatusMsg} />
+          <WorkspaceSettingsTab onStatus={setStatus} />
         ))}
 
       {activeTab === "integrations" &&
@@ -202,11 +224,11 @@ function SettingsContent() {
           </div>
         ) : (
           <IntegrationsSettingsTab
-            key={JSON.stringify(integrations)}
+            key={activeWorkspaceId ?? "default"}
             activeWorkspaceId={activeWorkspaceId}
             integrations={integrations}
             calendarConnected={calendarConnected}
-            onStatus={setStatusMsg}
+            onStatus={setStatus}
           />
         ))}
 
@@ -218,7 +240,7 @@ function SettingsContent() {
             plan={plan}
             usage={usage}
             invoices={invoices}
-            onStatus={setStatusMsg}
+            onStatus={setStatus}
           />
         ))}
     </div>

@@ -118,6 +118,8 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
     try {
       await revokeInviteMutation.mutateAsync(inviteId);
       onStatus("Invitation revoked.");
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : "Failed to revoke invitation.");
     } finally {
       setRevokingInviteId(null);
     }
@@ -127,6 +129,9 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
     setUpdatingMemberId(memberId);
     try {
       await updateMemberRoleMutation.mutateAsync({ memberId, role });
+      onStatus("Member role updated.");
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : "Failed to update member role.");
     } finally {
       setUpdatingMemberId(null);
     }
@@ -136,6 +141,9 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
     setRemovingMemberId(memberId);
     try {
       await removeMemberMutation.mutateAsync(memberId);
+      onStatus("Member removed.");
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : "Failed to remove member.");
     } finally {
       setRemovingMemberId(null);
     }

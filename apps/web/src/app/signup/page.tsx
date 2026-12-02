@@ -64,8 +64,9 @@ function SignupContent() {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-stone-700 mb-1.5">Name</label>
+              <label htmlFor="signup-name" className="block text-xs font-medium text-stone-700 mb-1.5">Name</label>
               <input
+                id="signup-name"
                 type="text"
                 required
                 value={name}
@@ -75,8 +76,9 @@ function SignupContent() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-stone-700 mb-1.5">Email</label>
+              <label htmlFor="signup-email" className="block text-xs font-medium text-stone-700 mb-1.5">Email</label>
               <input
+                id="signup-email"
                 type="email"
                 required
                 value={email}
@@ -86,8 +88,9 @@ function SignupContent() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-stone-700 mb-1.5">Password</label>
+              <label htmlFor="signup-password" className="block text-xs font-medium text-stone-700 mb-1.5">Password</label>
               <input
+                id="signup-password"
                 type="password"
                 required
                 minLength={8}
@@ -99,7 +102,7 @@ function SignupContent() {
             </div>
 
             {error && (
-              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+              <p role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 animate-in fade-in duration-150">
                 {error}
               </p>
             )}

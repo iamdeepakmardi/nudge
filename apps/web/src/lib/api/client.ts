@@ -22,13 +22,15 @@ export function saveAuthTokens(token: string, refreshToken?: string) {
   if (refreshToken) {
     localStorage.setItem("nudge_refresh_token", refreshToken);
   }
-  document.cookie = `nudge_token=${encodeURIComponent(token)}; path=/; max-age=${7 * 24 * 3600}; SameSite=Lax`;
+  const secure = typeof window !== "undefined" && window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `nudge_token=${encodeURIComponent(token)}; path=/; max-age=${7 * 24 * 3600}; SameSite=Lax${secure}`;
 }
 
 export function clearAuthTokens() {
   localStorage.removeItem("nudge_token");
   localStorage.removeItem("nudge_refresh_token");
-  document.cookie = "nudge_token=; path=/; max-age=0; SameSite=Lax";
+  const secure = typeof window !== "undefined" && window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `nudge_token=; path=/; max-age=0; SameSite=Lax${secure}`;
 }
 
 let refreshPromise: Promise<string | null> | null = null;
@@ -38,7 +40,10 @@ export async function refreshAccessToken(): Promise<string | null> {
   if (refreshPromise) return refreshPromise;
 
   const refreshToken = localStorage.getItem("nudge_refresh_token");
-  if (!refreshToken) return null;
+  if (!refreshToken) {
+    clearAuthTokens();
+    return null;
+  }
 
   refreshPromise = (async () => {
     try {
@@ -47,9 +52,15 @@ export async function refreshAccessToken(): Promise<string | null> {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ refreshToken }),
       });
-      if (!res.ok) return null;
+      if (!res.ok) {
+        clearAuthTokens();
+        return null;
+      }
       const data = (await res.json()) as { token?: string; refreshToken?: string };
-      if (!data.token) return null;
+      if (!data.token) {
+        clearAuthTokens();
+        return null;
+      }
       saveAuthTokens(data.token, data.refreshToken);
       return data.token;
     } catch {

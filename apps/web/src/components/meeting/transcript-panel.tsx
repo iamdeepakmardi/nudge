@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRenameSpeaker, useUpdateTranscriptSegment } from "@/hooks/use-meetings";
-import { meetingsApi } from "@/lib/api";
+import { ApiError, meetingsApi } from "@/lib/api";
 import type { TranscriptSegment } from "@nudge/types";
 import { Check, Download, Pencil, Search, X } from "lucide-react";
 import { Skeleton, Spinner } from "@/components/ui/ui";
@@ -36,6 +36,7 @@ export function TranscriptPanel({
   const [renameFrom, setRenameFrom] = useState("");
   const [renameTo, setRenameTo] = useState("");
   const [exportingFormat, setExportingFormat] = useState<string | null>(null);
+  const [panelError, setPanelError] = useState<string | null>(null);
 
   const updateSegmentMutation = useUpdateTranscriptSegment(meetingId);
   const renameSpeakerMutation = useRenameSpeaker(meetingId);
@@ -44,22 +45,33 @@ export function TranscriptPanel({
 
   async function saveSegmentEdit(segmentId: string) {
     if (!editingSegText.trim()) return;
-    await updateSegmentMutation.mutateAsync({ segmentId, text: editingSegText.trim() });
-    setEditingSegId(null);
+    setPanelError(null);
+    try {
+      await updateSegmentMutation.mutateAsync({ segmentId, text: editingSegText.trim() });
+      setEditingSegId(null);
+    } catch (err) {
+      setPanelError(err instanceof ApiError ? err.message : "Failed to update transcript segment.");
+    }
   }
 
   async function handleRenameSpeaker(e: React.FormEvent) {
     e.preventDefault();
     if (!renameFrom.trim() || !renameTo.trim()) return;
-    await renameSpeakerMutation.mutateAsync({
-      oldSpeaker: renameFrom.trim(),
-      newSpeaker: renameTo.trim(),
-    });
-    setRenameFrom("");
-    setRenameTo("");
+    setPanelError(null);
+    try {
+      await renameSpeakerMutation.mutateAsync({
+        oldSpeaker: renameFrom.trim(),
+        newSpeaker: renameTo.trim(),
+      });
+      setRenameFrom("");
+      setRenameTo("");
+    } catch (err) {
+      setPanelError(err instanceof ApiError ? err.message : "Failed to rename speaker.");
+    }
   }
 
   async function exportTranscript(format: "txt" | "json" | "srt" | "vtt") {
+    setPanelError(null);
     setExportingFormat(format);
     try {
       const blob = await meetingsApi.exportTranscriptBlob(meetingId, format);
@@ -69,6 +81,8 @@ export function TranscriptPanel({
       a.download = `${meetingTitle || "transcript"}.${format}`;
       a.click();
       URL.revokeObjectURL(url);
+    } catch (err) {
+      setPanelError(err instanceof ApiError ? err.message : `Failed to export ${format.toUpperCase()}.`);
     } finally {
       setExportingFormat(null);
     }
@@ -106,12 +120,19 @@ export function TranscriptPanel({
         )}
       </div>
 
+      {panelError && (
+        <p role="alert" className="mb-3 text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+          {panelError}
+        </p>
+      )}
+
       {canEdit && uniqueSpeakers.length > 0 && (
         <form
           onSubmit={handleRenameSpeaker}
           className="flex flex-wrap gap-2 mb-4 pb-3 border-b border-stone-200"
         >
           <select
+            aria-label="Select speaker to rename"
             value={renameFrom}
             onChange={(e) => setRenameFrom(e.target.value)}
             className="px-2.5 py-1.5 bg-white border border-stone-200 rounded-lg text-xs text-stone-900"
@@ -125,6 +146,7 @@ export function TranscriptPanel({
           </select>
           <input
             type="text"
+            aria-label="New speaker name"
             value={renameTo}
             onChange={(e) => setRenameTo(e.target.value)}
             placeholder="New speaker name"
@@ -147,6 +169,7 @@ export function TranscriptPanel({
             <Search className="h-3.5 w-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
+              aria-label="Search transcript"
               value={transcriptQuery}
               onChange={(e) => setTranscriptQuery(e.target.value)}
               placeholder="Search transcript..."
@@ -155,6 +178,7 @@ export function TranscriptPanel({
           </div>
           {uniqueSpeakers.length > 1 && (
             <select
+              aria-label="Filter by speaker"
               value={speakerFilter}
               onChange={(e) => setSpeakerFilter(e.target.value)}
               className="px-2.5 py-1.5 bg-white border border-stone-200 rounded-lg text-xs text-stone-900"

@@ -4,13 +4,16 @@ import { useState } from "react";
 import Link from "next/link";
 import { Skeleton, Spinner } from "@/components/ui/ui";
 import { useUpdateMeeting } from "@/hooks/use-meetings";
-import { ArrowUpRight, Check, Pencil, Trash2, Video, X } from "lucide-react";
+import { ApiError } from "@/lib/api";
+import { AlertTriangle, ArrowUpRight, Check, Pencil, RotateCcw, Trash2, Video, X } from "lucide-react";
 import { DashboardMeeting } from "./types";
 
 interface MeetingsListProps {
   meetings: DashboardMeeting[];
   isLoading?: boolean;
   isFetching?: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
   page: number;
   totalPages: number;
   onPageChange: (nextPage: number) => void;
@@ -21,6 +24,8 @@ export function MeetingsList({
   meetings,
   isLoading = false,
   isFetching = false,
+  isError = false,
+  onRetry,
   page,
   totalPages,
   onPageChange,
@@ -28,13 +33,19 @@ export function MeetingsList({
 }: MeetingsListProps) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState("");
+  const [renameError, setRenameError] = useState<string | null>(null);
   const updateMeeting = useUpdateMeeting();
   const savingRename = updateMeeting.isPending;
 
   async function saveRename(meetingId: string) {
     if (!editingTitle.trim()) return;
-    await updateMeeting.mutateAsync({ meetingId, title: editingTitle.trim() });
-    setEditingId(null);
+    setRenameError(null);
+    try {
+      await updateMeeting.mutateAsync({ meetingId, title: editingTitle.trim() });
+      setEditingId(null);
+    } catch (err) {
+      setRenameError(err instanceof ApiError ? err.message : "Failed to rename meeting.");
+    }
   }
 
   if (isLoading) {
@@ -56,6 +67,30 @@ export function MeetingsList({
     );
   }
 
+  if (isError) {
+    return (
+      <div
+        role="alert"
+        className="border border-red-200 bg-red-50/70 rounded-2xl p-10 text-center space-y-3"
+      >
+        <div className="h-10 w-10 rounded-xl bg-red-100 border border-red-200 flex items-center justify-center mx-auto">
+          <AlertTriangle className="h-5 w-5 text-red-600" />
+        </div>
+        <p className="text-sm font-medium text-red-900">Could not load meetings</p>
+        {onRetry && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white border border-red-200 text-red-700 hover:bg-red-50 transition-colors cursor-pointer"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            Retry
+          </button>
+        )}
+      </div>
+    );
+  }
+
   if (meetings.length === 0) {
     return (
       <div className="border border-dashed border-stone-300 bg-white rounded-2xl p-12 text-center">
@@ -71,7 +106,12 @@ export function MeetingsList({
   }
 
   return (
-    <div className={`space-y-3 transition-opacity ${isFetching ? "opacity-70" : ""}`}>
+    <div className={`space-y-3 transition-opacity duration-200 ${isFetching ? "opacity-70" : ""}`}>
+      {renameError && (
+        <p role="alert" className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
+          {renameError}
+        </p>
+      )}
       {meetings.map((m) => (
         <div
           key={m.id}
@@ -85,12 +125,14 @@ export function MeetingsList({
                     value={editingTitle}
                     onChange={(e) => setEditingTitle(e.target.value)}
                     disabled={savingRename}
+                    aria-label="Edit meeting title"
                     className="px-2.5 py-1 bg-white border border-stone-300 rounded-lg text-sm flex-1 disabled:opacity-50 focus:outline-none focus:border-orange-500"
                   />
                   <button
                     onClick={() => void saveRename(m.id)}
                     disabled={savingRename}
-                    className="p-1.5 text-emerald-600 hover:bg-emerald-50 disabled:opacity-50 rounded-lg cursor-pointer"
+                    aria-label="Save meeting title"
+                    className="p-1.5 text-emerald-600 hover:bg-emerald-50 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
                     title="Save"
                   >
                     {savingRename ? <Spinner className="h-4 w-4" /> : <Check className="h-4 w-4" />}
@@ -98,7 +140,8 @@ export function MeetingsList({
                   <button
                     onClick={() => setEditingId(null)}
                     disabled={savingRename}
-                    className="p-1.5 text-stone-400 hover:bg-stone-100 disabled:opacity-50 rounded-lg cursor-pointer"
+                    aria-label="Cancel rename"
+                    className="p-1.5 text-stone-400 hover:bg-stone-100 disabled:opacity-50 rounded-lg transition-colors cursor-pointer"
                     title="Cancel"
                   >
                     <X className="h-4 w-4" />
@@ -145,9 +188,11 @@ export function MeetingsList({
                 <>
                   <button
                     onClick={() => {
+                      setRenameError(null);
                       setEditingId(m.id);
                       setEditingTitle(m.title);
                     }}
+                    aria-label={`Rename ${m.title}`}
                     className="p-1.5 text-stone-400 hover:text-stone-900 hover:bg-stone-100 rounded-lg transition-colors cursor-pointer"
                     title="Rename meeting"
                   >
@@ -155,6 +200,7 @@ export function MeetingsList({
                   </button>
                   <button
                     onClick={() => onDeleteRequest(m)}
+                    aria-label={`Delete ${m.title}`}
                     className="p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
                     title="Delete meeting"
                   >

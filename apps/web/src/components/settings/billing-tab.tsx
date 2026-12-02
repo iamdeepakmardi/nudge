@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Spinner } from "@/components/ui/ui";
 import { useCancelSubscription, useCheckoutPlan } from "@/hooks/use-settings";
-import { billingApi } from "@/lib/api";
+import { ApiError, billingApi } from "@/lib/api";
 import { InvoiceItem, UsageInfo } from "./types";
 
 interface BillingTabProps {
@@ -35,6 +35,8 @@ export function BillingSettingsTab({
         return;
       }
       onStatus(`Switched to ${nextPlan} plan.`);
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : "Failed to switch plan.");
     } finally {
       setSwitchingPlan(null);
     }
@@ -49,14 +51,20 @@ export function BillingSettingsTab({
       } else {
         onStatus(`Billing portal active in ${data.mode ?? "local"} mode (Plan: ${data.plan ?? plan}).`);
       }
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : "Failed to open billing portal.");
     } finally {
       setOpeningPortal(false);
     }
   }
 
   async function cancelSubscription() {
-    await cancelMutation.mutateAsync();
-    onStatus("Subscription cancelled and reverted to free plan.");
+    try {
+      await cancelMutation.mutateAsync();
+      onStatus("Subscription cancelled and reverted to free plan.");
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : "Failed to cancel subscription.");
+    }
   }
 
   return (

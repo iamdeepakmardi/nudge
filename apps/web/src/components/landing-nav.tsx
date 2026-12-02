@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 import Link from "next/link";
 
-export function LandingNav() {
-  const [loggedIn, setLoggedIn] = useState(false);
+const emptySubscribe = () => () => {};
 
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoggedIn(Boolean(localStorage.getItem("nudge_token")));
-  }, []);
+export function LandingNav() {
+  const loggedIn = useSyncExternalStore(
+    emptySubscribe,
+    () => Boolean(localStorage.getItem("nudge_token")),
+    () => false
+  );
 
   if (loggedIn) {
     return (
