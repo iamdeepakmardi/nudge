@@ -12,6 +12,7 @@ export {
 export { authApi, type AuthUser, type AuthResponse } from "./auth";
 export {
   meetingsApi,
+  seriesApi,
   type ListMeetingsParams,
   type ListMeetingsResponse,
 } from "./meetings";

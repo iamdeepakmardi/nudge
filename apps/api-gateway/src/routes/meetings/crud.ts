@@ -155,6 +155,61 @@ router.get("/search", async (req, res) => {
   res.json({ meetings });
 });
 
+async function fetchSeriesContext(seriesId: string, currentMeetingId: string) {
+  const [series, seriesOccurrences, carriedOverActionItems] = await Promise.all([
+    prisma.meetingSeries.findUnique({
+      where: { id: seriesId },
+      select: {
+        id: true,
+        title: true,
+        meetingUrl: true,
+        daysOfWeek: true,
+        timeOfDay: true,
+        timezone: true,
+        autoJoin: true,
+        active: true,
+        lastTriggeredAt: true,
+      },
+    }),
+    prisma.meeting.findMany({
+      where: { seriesId },
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        createdAt: true,
+        startedAt: true,
+        occurrenceDate: true,
+      },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+    }),
+    prisma.actionItem.findMany({
+      where: {
+        done: false,
+        meetingId: { not: currentMeetingId },
+        meeting: { seriesId },
+      },
+      include: {
+        assignee: { select: { id: true, name: true, email: true } },
+        meeting: {
+          select: {
+            id: true,
+            title: true,
+            createdAt: true,
+            startedAt: true,
+            occurrenceDate: true,
+          },
+        },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+    }),
+  ]);
+
+  return { series, seriesOccurrences, carriedOverActionItems };
+}
+
 // GET /api/meetings/:id
 router.get("/:id", async (req, res) => {
   const access = await resolveMeetingAccess(req.user!.sub, String(req.params.id), "viewer");
@@ -163,8 +218,15 @@ router.get("/:id", async (req, res) => {
     return;
   }
 
-  const cached = await getCachedMeetingDetail<Record<string, unknown>>(access.meetingId);
+  const cached = await getCachedMeetingDetail<Record<string, unknown> & { seriesId?: string | null }>(
+    access.meetingId
+  );
   if (cached) {
+    if (cached.seriesId) {
+      const seriesCtx = await fetchSeriesContext(cached.seriesId, access.meetingId);
+      res.json({ meeting: cached, role: access.role, ...seriesCtx });
+      return;
+    }
     res.json({ meeting: cached, role: access.role });
     return;
   }
@@ -182,6 +244,12 @@ router.get("/:id", async (req, res) => {
 
   if (meeting?.status === "completed") {
     await setCachedMeetingDetail(access.meetingId, meeting);
+  }
+
+  if (meeting?.seriesId) {
+    const seriesCtx = await fetchSeriesContext(meeting.seriesId, access.meetingId);
+    res.json({ meeting, role: access.role, ...seriesCtx });
+    return;
   }
 
   res.json({ meeting, role: access.role });

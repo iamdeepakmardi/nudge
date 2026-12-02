@@ -1,19 +1,22 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import {
   useCreateActionItem,
   useDeleteActionItem,
+  useMarkCarriedOverDone,
   useUpdateActionItem,
 } from "@/hooks/use-meetings";
 import { ApiError } from "@/lib/api";
-import { CheckCircle2, Circle, Pencil, Plus, Trash2 } from "lucide-react";
+import { CheckCircle2, Circle, History, Pencil, Plus, Trash2 } from "lucide-react";
 import { Spinner } from "@/components/ui/ui";
-import { ActionItem, WorkspacePerson } from "./types";
+import { ActionItem, CarriedOverActionItem, WorkspacePerson } from "./types";
 
 interface ActionItemsPanelProps {
   meetingId: string;
   actionItems: ActionItem[];
+  carriedOverActionItems?: CarriedOverActionItem[];
   workspacePeople: WorkspacePerson[];
   canEdit: boolean;
 }
@@ -21,6 +24,7 @@ interface ActionItemsPanelProps {
 export function ActionItemsPanel({
   meetingId,
   actionItems,
+  carriedOverActionItems = [],
   workspacePeople,
   canEdit,
 }: ActionItemsPanelProps) {
@@ -41,7 +45,24 @@ export function ActionItemsPanel({
   const createActionItemMutation = useCreateActionItem(meetingId);
   const updateActionItemMutation = useUpdateActionItem(meetingId);
   const deleteActionItemMutation = useDeleteActionItem(meetingId);
+  const markCarriedOverDoneMutation = useMarkCarriedOverDone(meetingId);
+  const [markingCarriedId, setMarkingCarriedId] = useState<string | null>(null);
   const creating = createActionItemMutation.isPending;
+
+  async function markCarriedOverDone(item: CarriedOverActionItem) {
+    setPanelError(null);
+    setMarkingCarriedId(item.id);
+    try {
+      await markCarriedOverDoneMutation.mutateAsync({
+        sourceMeetingId: item.meetingId,
+        itemId: item.id,
+      });
+    } catch (err) {
+      setPanelError(err instanceof ApiError ? err.message : "Failed to mark item done.");
+    } finally {
+      setMarkingCarriedId(null);
+    }
+  }
 
   async function createActionItem(e: React.FormEvent) {
     e.preventDefault();
@@ -311,6 +332,69 @@ export function ActionItemsPanel({
               )}
             </div>
           ))}
+        </div>
+      )}
+
+      {carriedOverActionItems.length > 0 && (
+        <div className="mt-6 pt-5 border-t border-stone-200">
+          <div className="flex items-center gap-2 mb-3">
+            <History className="h-4 w-4 text-amber-600" />
+            <h3 className="text-sm font-semibold text-stone-900">
+              Carried Over from Previous Standups
+            </h3>
+            <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200">
+              {carriedOverActionItems.length}
+            </span>
+          </div>
+          <div className="space-y-2">
+            {carriedOverActionItems.map((item) => {
+              const sourceDateRaw =
+                item.meeting.occurrenceDate ?? item.meeting.startedAt ?? item.meeting.createdAt;
+              const sourceDateLabel = new Date(sourceDateRaw).toLocaleDateString("en-US", {
+                month: "short",
+                day: "numeric",
+              });
+              const isMarking = markingCarriedId === item.id;
+
+              return (
+                <div
+                  key={item.id}
+                  className="flex items-start justify-between gap-3 p-3 rounded-xl bg-amber-50/40 border border-amber-200/70"
+                >
+                  <div className="flex-1 text-sm min-w-0">
+                    <p className="text-stone-900">{item.task}</p>
+                    <p className="text-xs text-stone-500 mt-0.5 flex flex-wrap items-center gap-1.5">
+                      <span>{item.assignee?.name ?? item.ownerName}</span>
+                      {item.deadline && <span>· Due {item.deadline}</span>}
+                      <span>·</span>
+                      <Link
+                        href={`/meeting/${item.meetingId}`}
+                        className="text-amber-700 hover:underline font-medium"
+                      >
+                        From {sourceDateLabel}
+                      </Link>
+                    </p>
+                  </div>
+
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => void markCarriedOverDone(item)}
+                      disabled={isMarking}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white hover:bg-emerald-50 text-stone-700 hover:text-emerald-700 border border-stone-200 hover:border-emerald-200 disabled:opacity-50 rounded-lg text-xs font-medium shrink-0 transition-colors cursor-pointer"
+                    >
+                      {isMarking ? (
+                        <Spinner className="h-3.5 w-3.5 text-emerald-600" />
+                      ) : (
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                      )}
+                      {isMarking ? "Saving..." : "Mark Done"}
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>

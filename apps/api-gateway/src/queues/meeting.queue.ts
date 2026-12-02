@@ -2,20 +2,114 @@ import { Queue, Worker } from "bullmq";
 import { Redis } from "ioredis";
 import type { Logger } from "pino";
 import client from "prom-client";
+import { prisma } from "@nudge/db";
 import { env } from "../lib/env.js";
 import {
   markMeetingFailed,
   runAiAnalysisAndPersist,
   type AnalyzeJobPayload,
 } from "../services/ai-analysis.service.js";
+import { checkUserQuota } from "../services/billing.service.js";
+import { botServiceClient } from "../services/bot.service.js";
 
 const QUEUE_NAME = "meeting-analysis";
+const SCHEDULER_QUEUE_NAME = "series-scheduler";
 
 let connection: Redis | null = null;
 let analysisQueue: Queue<AnalyzeJobPayload> | null = null;
 let analysisWorker: Worker<AnalyzeJobPayload> | null = null;
+let seriesSchedulerQueue: Queue | null = null;
+let seriesSchedulerWorker: Worker | null = null;
 let queueReady = false;
 let queueMetricsInitialized = false;
+
+const WEEKDAY_MAP: Record<string, number> = {
+  Sun: 0,
+  Mon: 1,
+  Tue: 2,
+  Wed: 3,
+  Thu: 4,
+  Fri: 5,
+  Sat: 6,
+};
+
+function getZonedDateParts(date: Date, timeZone: string) {
+  const fmt = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  const parts = Object.fromEntries(fmt.formatToParts(date).map((p) => [p.type, p.value]));
+  return {
+    dateKey: `${parts.year}-${parts.month}-${parts.day}`,
+    dayOfWeek: parts.weekday ? (WEEKDAY_MAP[parts.weekday] ?? -1) : -1,
+    timeOfDay: `${parts.hour}:${parts.minute}`,
+  };
+}
+
+export async function runScheduledSeriesAutoJoin(logger: Logger): Promise<void> {
+  const now = new Date();
+  const activeSeries = await prisma.meetingSeries.findMany({
+    where: { active: true, autoJoin: true },
+  });
+
+  for (const series of activeSeries) {
+    try {
+      const nowParts = getZonedDateParts(now, series.timezone);
+      if (!series.daysOfWeek.includes(nowParts.dayOfWeek)) continue;
+      if (series.timeOfDay !== nowParts.timeOfDay) continue;
+
+      if (series.lastTriggeredAt) {
+        const lastParts = getZonedDateParts(series.lastTriggeredAt, series.timezone);
+        if (lastParts.dateKey === nowParts.dateKey) continue;
+      }
+
+      const claimed = await prisma.meetingSeries.updateMany({
+        where: { id: series.id, lastTriggeredAt: series.lastTriggeredAt },
+        data: { lastTriggeredAt: now },
+      });
+      if (claimed.count === 0) continue;
+
+      const quota = await checkUserQuota(series.createdById, { requireMeetingSlot: true });
+      if (!quota.allowed) {
+        logger.warn(
+          { seriesId: series.id, userId: series.createdById, reason: quota.reason },
+          "Skipping scheduled auto-join due to user quota"
+        );
+        continue;
+      }
+
+      const meeting = await prisma.meeting.create({
+        data: {
+          workspaceId: series.workspaceId,
+          seriesId: series.id,
+          occurrenceDate: now,
+          title: series.title,
+          meetingUrl: series.meetingUrl,
+        },
+      });
+
+      await botServiceClient.joinMeeting({
+        meetingId: meeting.id,
+        meetingUrl: meeting.meetingUrl,
+        workspaceId: meeting.workspaceId,
+        autoRecord: true,
+      });
+
+      logger.info(
+        { seriesId: series.id, meetingId: meeting.id },
+        "Scheduled auto-join dispatched bot for recurring series"
+      );
+    } catch (err) {
+      logger.error({ err, seriesId: series.id }, "Scheduled auto-join failed for series");
+    }
+  }
+}
 
 export function isMeetingQueueReady(): boolean {
   return queueReady && analysisQueue !== null;
@@ -103,6 +197,32 @@ export async function initMeetingQueue(logger: Logger): Promise<void> {
       }
     });
 
+    seriesSchedulerQueue = new Queue(SCHEDULER_QUEUE_NAME, {
+      connection,
+      defaultJobOptions: {
+        removeOnComplete: true,
+        removeOnFail: 20,
+      },
+    });
+
+    await seriesSchedulerQueue.upsertJobScheduler(
+      "recurring-series-auto-join",
+      { pattern: "* * * * *" },
+      { name: "check-recurring-series" }
+    );
+
+    seriesSchedulerWorker = new Worker(
+      SCHEDULER_QUEUE_NAME,
+      async () => {
+        await runScheduledSeriesAutoJoin(logger);
+      },
+      { connection }
+    );
+
+    seriesSchedulerWorker.on("failed", (job, err) => {
+      logger.error({ jobId: job?.id, err }, "BullMQ series-scheduler job failed");
+    });
+
     queueReady = true;
     logger.info({ redisUrl: env.REDIS_URL }, "api-gateway BullMQ meeting-analysis queue ready");
   } catch (err) {
@@ -118,6 +238,8 @@ export async function enqueueMeetingAnalysis(payload: AnalyzeJobPayload): Promis
 }
 
 export async function closeMeetingQueue(): Promise<void> {
+  await seriesSchedulerWorker?.close();
+  await seriesSchedulerQueue?.close();
   await analysisWorker?.close();
   await analysisQueue?.close();
   connection?.disconnect();

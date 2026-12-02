@@ -10,6 +10,8 @@ import { ActionItemsPanel } from "@/components/meeting/action-items-panel";
 import { MeetingHeader } from "@/components/meeting/meeting-header";
 import { MeetingQACard } from "@/components/meeting/meeting-qa-card";
 import { ParticipantsPanel } from "@/components/meeting/participants-panel";
+import { SeriesBar } from "@/components/meeting/series-bar";
+import { SeriesScheduleModal } from "@/components/meeting/series-schedule-modal";
 import { TranscriptPanel } from "@/components/meeting/transcript-panel";
 import { queryKeys } from "@/hooks/query-keys";
 import { useMeetingDetail, useMeetingTranscript } from "@/hooks/use-meetings";
@@ -25,6 +27,7 @@ function MeetingDetailContent() {
   const { workspaces } = useWorkspace();
   const [interim, setInterim] = useState<TranscriptSegment | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [audioState, setAudioState] = useState<{
     key: string;
     url: string | null;
@@ -41,6 +44,9 @@ function MeetingDetailContent() {
 
   const meeting = detailQuery.data?.meeting ?? null;
   const role = detailQuery.data?.role ?? null;
+  const series = detailQuery.data?.series ?? null;
+  const seriesOccurrences = detailQuery.data?.seriesOccurrences ?? [];
+  const carriedOverActionItems = detailQuery.data?.carriedOverActionItems ?? [];
   const segments = transcriptQuery.data?.segments ?? [];
   const loading = detailQuery.isLoading;
 
@@ -202,9 +208,21 @@ function MeetingDetailContent() {
         </div>
       ) : (
         <div className="space-y-6">
+          {series && (
+            <SeriesBar
+              currentMeetingId={id}
+              series={series}
+              occurrences={seriesOccurrences}
+              canEdit={canEdit}
+              onEditSchedule={() => setScheduleModalOpen(true)}
+              onError={setError}
+            />
+          )}
+
           <MeetingHeader
             meetingId={id}
             meeting={meeting}
+            series={series}
             role={role}
             canEdit={canEdit}
             hasSegments={segments.length > 0}
@@ -214,8 +232,19 @@ function MeetingDetailContent() {
             elapsedSec={elapsedSec}
             startCapture={startCapture}
             stopCapture={stopCapture}
+            onMakeRecurring={() => setScheduleModalOpen(true)}
             onError={setError}
           />
+
+          {scheduleModalOpen && (
+            <SeriesScheduleModal
+              meetingId={id}
+              defaultTitle={meeting.title}
+              defaultMeetingUrl={meeting.meetingUrl}
+              series={series}
+              onClose={() => setScheduleModalOpen(false)}
+            />
+          )}
 
           {(error || micError) && (
             <div
@@ -270,6 +299,7 @@ function MeetingDetailContent() {
               <ActionItemsPanel
                 meetingId={id}
                 actionItems={meeting.actionItems}
+                carriedOverActionItems={carriedOverActionItems}
                 workspacePeople={workspacePeople}
                 canEdit={canEdit}
               />

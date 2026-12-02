@@ -23,6 +23,7 @@ import calendarRoutes from "./routes/calendar.js";
 import integrationRoutes from "./routes/integrations.js";
 import billingRoutes from "./routes/billing.js";
 import workspaceRoutes from "./routes/workspaces.js";
+import seriesRoutes from "./routes/series.js";
 
 const obs = initObservability({ serviceName: "api-gateway" });
 const logger = obs.logger;
@@ -123,6 +124,7 @@ app.use("/api/calendar", calendarRoutes);
 app.use("/api/integrations", integrationRoutes);
 app.use("/api/billing", billingRoutes);
 app.use("/api/workspaces", workspaceRoutes);
+app.use("/api/series", seriesRoutes);
 
 const bullBoardRouter = express.Router();
 let bullBoardMounted = false;

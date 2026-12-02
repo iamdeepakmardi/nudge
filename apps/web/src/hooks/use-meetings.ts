@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { meetingsApi, type ListMeetingsParams } from "@/lib/api";
+import { meetingsApi, seriesApi, type ListMeetingsParams } from "@/lib/api";
 import { queryKeys } from "./query-keys";
 
 export function useMeetings(params: ListMeetingsParams) {
@@ -154,6 +154,73 @@ export function useRenameSpeaker(meetingId: string) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: queryKeys.meetings.transcript(meetingId) });
       qc.invalidateQueries({ queryKey: queryKeys.meetings.detail(meetingId) });
+    },
+  });
+}
+
+export function useCreateSeries(meetingId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: seriesApi.create,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.meetings.detail(meetingId) });
+      qc.invalidateQueries({ queryKey: queryKeys.meetings.all });
+    },
+  });
+}
+
+export function useUpdateSeries(meetingId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      seriesId,
+      ...payload
+    }: {
+      seriesId: string;
+      title?: string;
+      meetingUrl?: string;
+      daysOfWeek?: number[];
+      timeOfDay?: string;
+      timezone?: string;
+      autoJoin?: boolean;
+      active?: boolean;
+    }) => seriesApi.update(seriesId, payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.meetings.detail(meetingId) });
+    },
+  });
+}
+
+export function useDeleteSeries(meetingId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (seriesId: string) => seriesApi.delete(seriesId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.meetings.detail(meetingId) });
+      qc.invalidateQueries({ queryKey: queryKeys.meetings.all });
+    },
+  });
+}
+
+export function useCreateSeriesOccurrence() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ seriesId, title }: { seriesId: string; title?: string }) =>
+      seriesApi.createOccurrence(seriesId, title ? { title } : undefined),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: queryKeys.meetings.all });
+    },
+  });
+}
+
+export function useMarkCarriedOverDone(currentMeetingId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ sourceMeetingId, itemId }: { sourceMeetingId: string; itemId: string }) =>
+      meetingsApi.updateActionItem(sourceMeetingId, itemId, { done: true }),
+    onSuccess: (_data, variables) => {
+      qc.invalidateQueries({ queryKey: queryKeys.meetings.detail(currentMeetingId) });
+      qc.invalidateQueries({ queryKey: queryKeys.meetings.detail(variables.sourceMeetingId) });
     },
   });
 }

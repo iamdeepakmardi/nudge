@@ -6,14 +6,14 @@ export interface BotSessionInfo {
   meetingId: string;
   meetingUrl: string;
   status: BotStatus;
-  provider: "recall" | "simulated";
+  provider: "recall";
   recordingUrl?: string;
   speakerTimelineUrl?: string;
   participantsUrl?: string;
 }
 
 export interface BotProvider {
-  readonly name: "recall" | "simulated";
+  readonly name: "recall";
   joinMeeting(input: { meetingId: string; meetingUrl: string; botName: string }): Promise<BotSessionInfo>;
   leaveMeeting(botId: string, meetingId: string): Promise<BotSessionInfo>;
   getStatus(botId: string, meetingId: string): Promise<BotSessionInfo>;
@@ -132,52 +132,9 @@ export class RecallAiBotProvider implements BotProvider {
   }
 }
 
-export class SimulatedBotProvider implements BotProvider {
-  readonly name = "simulated" as const;
-  private readonly sessions = new Map<string, BotSessionInfo>();
-
-  async joinMeeting(input: { meetingId: string; meetingUrl: string; botName: string }): Promise<BotSessionInfo> {
-    const botId = `sim_bot_${input.meetingId.slice(0, 8)}_${Date.now()}`;
-    const session: BotSessionInfo = {
-      botId,
-      meetingId: input.meetingId,
-      meetingUrl: input.meetingUrl,
-      status: "recording",
-      provider: "simulated",
-    };
-    this.sessions.set(botId, session);
-    return session;
-  }
-
-  async leaveMeeting(botId: string, meetingId: string): Promise<BotSessionInfo> {
-    const existing = this.sessions.get(botId);
-    const session: BotSessionInfo = {
-      botId,
-      meetingId,
-      meetingUrl: existing?.meetingUrl ?? "",
-      status: "completed",
-      provider: "simulated",
-    };
-    this.sessions.set(botId, session);
-    return session;
-  }
-
-  async getStatus(botId: string, meetingId: string): Promise<BotSessionInfo> {
-    return (
-      this.sessions.get(botId) ?? {
-        botId,
-        meetingId,
-        meetingUrl: "",
-        status: "idle",
-        provider: "simulated",
-      }
-    );
-  }
-}
-
 export function createBotProvider(): BotProvider {
-  if (env.RECALL_API_KEY) {
-    return new RecallAiBotProvider(env.RECALL_API_KEY, env.RECALL_REGION);
+  if (!env.RECALL_API_KEY) {
+    throw new Error("RECALL_API_KEY is required");
   }
-  return new SimulatedBotProvider();
+  return new RecallAiBotProvider(env.RECALL_API_KEY, env.RECALL_REGION);
 }

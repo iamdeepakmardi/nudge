@@ -1,6 +1,13 @@
 import { api } from "./client";
 import type { DashboardMeeting, SearchMatch } from "@/components/dashboard/types";
-import type { ActionItem, MeetingDetail, WorkspaceRole } from "@/components/meeting/types";
+import type {
+  ActionItem,
+  CarriedOverActionItem,
+  MeetingDetail,
+  MeetingSeries,
+  SeriesOccurrence,
+  WorkspaceRole,
+} from "@/components/meeting/types";
 import type { TranscriptSegment } from "@nudge/types";
 
 export interface ListMeetingsParams {
@@ -43,7 +50,13 @@ export const meetingsApi = {
   delete: (meetingId: string) => api.delete<void>(`/api/meetings/${meetingId}`),
 
   get: (meetingId: string) =>
-    api.get<{ meeting: MeetingDetail; role: WorkspaceRole | null }>(`/api/meetings/${meetingId}`),
+    api.get<{
+      meeting: MeetingDetail;
+      role: WorkspaceRole | null;
+      series?: MeetingSeries | null;
+      seriesOccurrences?: SeriesOccurrence[];
+      carriedOverActionItems?: CarriedOverActionItem[];
+    }>(`/api/meetings/${meetingId}`),
 
   getTranscript: (meetingId: string) =>
     api.get<{ segments: TranscriptSegment[] }>(`/api/meetings/${meetingId}/transcript`),
@@ -105,4 +118,36 @@ export const meetingsApi = {
       answer: string;
       citations: Array<{ speaker: string; text: string; startTimeMs: number }>;
     }>(`/api/meetings/${meetingId}/qa`, { question }),
+};
+
+export const seriesApi = {
+  create: (payload: {
+    meetingId?: string;
+    workspaceId?: string;
+    title?: string;
+    meetingUrl?: string;
+    daysOfWeek: number[];
+    timeOfDay: string;
+    timezone: string;
+    autoJoin?: boolean;
+  }) => api.post<{ series: MeetingSeries; linkedMeetingIds: string[] }>("/api/series", payload),
+
+  update: (
+    seriesId: string,
+    payload: Partial<{
+      title: string;
+      meetingUrl: string;
+      daysOfWeek: number[];
+      timeOfDay: string;
+      timezone: string;
+      autoJoin: boolean;
+      active: boolean;
+    }>
+  ) => api.patch<{ series: MeetingSeries }>(`/api/series/${seriesId}`, payload),
+
+  delete: (seriesId: string) =>
+    api.delete<{ deleted: boolean; id: string }>(`/api/series/${seriesId}`),
+
+  createOccurrence: (seriesId: string, payload?: { title?: string }) =>
+    api.post<{ meeting: DashboardMeeting }>(`/api/series/${seriesId}/occurrences`, payload ?? {}),
 };

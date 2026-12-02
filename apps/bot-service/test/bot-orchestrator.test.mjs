@@ -2,11 +2,53 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import test from "node:test";
 import pino from "pino";
-import { RecallAiBotProvider, SimulatedBotProvider } from "../dist/providers/bot-provider.js";
+import { RecallAiBotProvider } from "../dist/providers/bot-provider.js";
 import { BotOrchestrator } from "../dist/services/bot-orchestrator.js";
 import { verifyRecallWebhookSignature } from "../dist/services/recall-webhook.js";
 
-test("BotOrchestrator joins and leaves with SimulatedBotProvider", async () => {
+function createStubProvider() {
+  const sessions = new Map();
+  return {
+    name: "recall",
+    async joinMeeting(input) {
+      const botId = `bot_${input.meetingId.slice(0, 8)}`;
+      const session = {
+        botId,
+        meetingId: input.meetingId,
+        meetingUrl: input.meetingUrl,
+        status: "recording",
+        provider: "recall",
+      };
+      sessions.set(botId, session);
+      return session;
+    },
+    async leaveMeeting(botId, meetingId) {
+      const existing = sessions.get(botId);
+      const session = {
+        botId,
+        meetingId,
+        meetingUrl: existing?.meetingUrl ?? "",
+        status: "completed",
+        provider: "recall",
+      };
+      sessions.set(botId, session);
+      return session;
+    },
+    async getStatus(botId, meetingId) {
+      return (
+        sessions.get(botId) ?? {
+          botId,
+          meetingId,
+          meetingUrl: "",
+          status: "idle",
+          provider: "recall",
+        }
+      );
+    },
+  };
+}
+
+test("BotOrchestrator joins and leaves with BotProvider", async () => {
   const state = new Map();
   const mockRepo = {
     async updateMeetingBotState(meetingId, data) {
@@ -25,7 +67,7 @@ test("BotOrchestrator joins and leaves with SimulatedBotProvider", async () => {
   };
 
   const orchestrator = new BotOrchestrator(
-    new SimulatedBotProvider(),
+    createStubProvider(),
     mockRepo,
     pino({ level: "silent" }),
     () => mockNats
@@ -38,7 +80,7 @@ test("BotOrchestrator joins and leaves with SimulatedBotProvider", async () => {
   });
 
   assert.equal(joined.status, "recording");
-  assert.equal(joined.provider, "simulated");
+  assert.equal(joined.provider, "recall");
   assert.equal(published[0].subject, "bot.status");
 
   const left = await orchestrator.leave("11111111-1111-4111-8111-111111111111");
@@ -66,7 +108,7 @@ test("BotOrchestrator does not invoke /transcribe/demo on join", async () => {
 
   try {
     const orchestrator = new BotOrchestrator(
-      new SimulatedBotProvider(),
+      createStubProvider(),
       mockRepo,
       pino({ level: "silent" }),
       () => mockNats
@@ -125,7 +167,7 @@ test("BotOrchestrator.handleRecallWebhook updates state for Recall v1 bot payloa
 
   const published = [];
   const orchestrator = new BotOrchestrator(
-    new SimulatedBotProvider(),
+    createStubProvider(),
     mockRepo,
     pino({ level: "silent" }),
     () => ({
@@ -224,7 +266,7 @@ test("BotOrchestrator triggers transcription-service when Recall webhook complet
 
   try {
     const orchestrator = new BotOrchestrator(
-      new SimulatedBotProvider(),
+      createStubProvider(),
       mockRepo,
       pino({ level: "silent" }),
       () => ({ publish() {} })

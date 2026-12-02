@@ -9,12 +9,13 @@ import {
 } from "@/hooks/use-meetings";
 import { ApiError } from "@/lib/api";
 import { Spinner } from "@/components/ui/ui";
-import { Bot, Mic, MicOff, RefreshCw, Upload } from "lucide-react";
-import { MeetingDetail, WorkspaceRole, formatTimeMs } from "./types";
+import { Bot, CalendarClock, Mic, MicOff, RefreshCw, Upload } from "lucide-react";
+import { MeetingDetail, MeetingSeries, WorkspaceRole, formatTimeMs } from "./types";
 
 interface MeetingHeaderProps {
   meetingId: string;
   meeting: MeetingDetail;
+  series?: MeetingSeries | null;
   role: WorkspaceRole | null;
   canEdit: boolean;
   hasSegments: boolean;
@@ -24,12 +25,14 @@ interface MeetingHeaderProps {
   elapsedSec: number;
   startCapture: () => Promise<void>;
   stopCapture: () => void;
+  onMakeRecurring?: () => void;
   onError: (msg: string | null) => void;
 }
 
 export function MeetingHeader({
   meetingId,
   meeting,
+  series,
   role,
   canEdit,
   hasSegments,
@@ -39,6 +42,7 @@ export function MeetingHeader({
   elapsedSec,
   startCapture,
   stopCapture,
+  onMakeRecurring,
   onError,
 }: MeetingHeaderProps) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -147,6 +151,16 @@ export function MeetingHeader({
 
         {canEdit && (
           <>
+            {!series && onMakeRecurring && (
+              <button
+                type="button"
+                onClick={onMakeRecurring}
+                className="inline-flex items-center gap-1.5 bg-white hover:bg-orange-50 text-stone-700 hover:text-orange-700 border border-stone-200 hover:border-orange-200 text-sm font-medium px-3 py-2 rounded-lg shadow-2xs transition-colors cursor-pointer"
+              >
+                <CalendarClock className="h-4 w-4 text-orange-600" />
+                Make Recurring
+              </button>
+            )}
             {botActive ? (
               <button
                 onClick={() => void leaveBot()}

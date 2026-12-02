@@ -1,7 +1,7 @@
 {
   "name": "bot-service",
   "version": "1.0.0",
-  "description": "Automated meeting bot orchestration service (Recall.ai + simulated fallback)",
+  "description": "Automated meeting bot orchestration service (Recall.ai)",
   "main": "dist/index.js",
   "scripts": {
     "dev": "tsx watch --env-file=.env.local src/index.ts",

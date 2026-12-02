@@ -8,9 +8,44 @@ export interface ActionItem {
   done: boolean;
 }
 
+export interface MeetingSeries {
+  id: string;
+  title: string;
+  meetingUrl: string;
+  daysOfWeek: number[];
+  timeOfDay: string;
+  timezone: string;
+  autoJoin: boolean;
+  active: boolean;
+  lastTriggeredAt?: string | null;
+}
+
+export interface SeriesOccurrence {
+  id: string;
+  title: string;
+  status: string;
+  createdAt: string;
+  startedAt?: string | null;
+  occurrenceDate?: string | null;
+}
+
+export interface CarriedOverActionItem extends ActionItem {
+  meetingId: string;
+  createdAt?: string;
+  meeting: {
+    id: string;
+    title: string;
+    createdAt: string;
+    startedAt?: string | null;
+    occurrenceDate?: string | null;
+  };
+}
+
 export interface MeetingDetail {
   id: string;
   workspaceId: string;
+  seriesId?: string | null;
+  occurrenceDate?: string | null;
   title: string;
   meetingUrl: string;
   status: string;

@@ -57,6 +57,7 @@ model User {
   refreshTokens           RefreshToken[]
   passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
+  meetingSeries           MeetingSeries[]
 }
 
 model EmailVerificationToken {
@@ -114,9 +115,10 @@ model Workspace {
   owner        User              @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   members      WorkspaceMember[]
   invites      WorkspaceInvite[]
-  meetings     Meeting[]
-  integrations Integration[]
-  createdAt    DateTime          @default(now())
+  meetings      Meeting[]
+  meetingSeries MeetingSeries[]
+  integrations  Integration[]
+  createdAt     DateTime          @default(now())
 }
 
 model WorkspaceInvite {
@@ -149,10 +151,35 @@ model WorkspaceMember {
   @@index([userId])
 }
 
+model MeetingSeries {
+  id              String    @id @default(uuid())
+  workspaceId     String
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  createdById     String
+  createdBy       User      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  title           String
+  meetingUrl      String
+  daysOfWeek      Int[]
+  timeOfDay       String
+  timezone        String
+  autoJoin        Boolean   @default(true)
+  active          Boolean   @default(true)
+  lastTriggeredAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  meetings        Meeting[]
+
+  @@index([workspaceId])
+  @@index([active, autoJoin])
+}
+
 model Meeting {
   id                 String              @id @default(uuid())
   workspaceId        String
   workspace          Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  seriesId           String?
+  series             MeetingSeries?      @relation(fields: [seriesId], references: [id], onDelete: SetNull)
+  occurrenceDate     DateTime?
   title              String
   meetingUrl         String
   status             MeetingStatus       @default(scheduled)
@@ -172,6 +199,7 @@ model Meeting {
   transcriptSegments TranscriptSegment[]
 
   @@index([workspaceId, status])
+  @@index([seriesId, createdAt])
 }
 
 model TranscriptSegment {
