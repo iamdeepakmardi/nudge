@@ -15,9 +15,10 @@ import {
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Skeleton, Spinner } from "@/components/ui/ui";
-import { useCurrentUser, useResendVerification } from "@/hooks/use-auth";
-import { authApi, clearAuthTokens } from "@/lib/api";
-import { WorkspaceProvider, useWorkspace } from "@/components/workspace-context";
+import { useCurrentUser, useResendVerification } from "@/features/auth/hooks/use-auth";
+import { authApi } from "@/features/auth/api";
+import { clearAuthTokens } from "@/lib/api/client";
+import { WorkspaceProvider, useWorkspace } from "@/features/workspaces/context";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },

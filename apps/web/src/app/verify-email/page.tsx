@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, Mic, XCircle } from "lucide-react";
 import { Spinner } from "@/components/ui/ui";
-import { ApiError, authApi } from "@/lib/api";
+import { ApiError } from "@/lib/api/client";
+import { authApi } from "@/features/auth/api";
 
 function VerifyEmailContent() {
   const searchParams = useSearchParams();

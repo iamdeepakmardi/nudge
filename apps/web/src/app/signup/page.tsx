@@ -5,7 +5,9 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Mic } from "lucide-react";
 import { Spinner } from "@/components/ui/ui";
-import { ApiError, authApi, saveAuthTokens, workspacesApi } from "@/lib/api";
+import { ApiError, saveAuthTokens } from "@/lib/api/client";
+import { authApi } from "@/features/auth/api";
+import { workspacesApi } from "@/features/workspaces/api";
 
 function SignupContent() {
   const router = useRouter();

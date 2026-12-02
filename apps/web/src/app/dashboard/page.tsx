@@ -3,19 +3,19 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
-import { CalendarEventsCard } from "@/components/dashboard/calendar-events-card";
-import { DeleteMeetingModal } from "@/components/dashboard/delete-meeting-modal";
-import { MeetingsList } from "@/components/dashboard/meetings-list";
-import { DashboardMeeting, STATUSES } from "@/components/dashboard/types";
-import { useWorkspace } from "@/components/workspace-context";
+import { CalendarEventsCard } from "@/features/dashboard/components/calendar-events-card";
+import { DeleteMeetingModal } from "@/features/dashboard/components/delete-meeting-modal";
+import { MeetingsList } from "@/features/dashboard/components/meetings-list";
+import { DashboardMeeting, STATUSES } from "@/features/dashboard/types";
+import { useWorkspace } from "@/features/workspaces/context";
 import {
   useCreateMeeting,
   useDeleteMeeting,
   useMeetingSearch,
   useMeetings,
-} from "@/hooks/use-meetings";
-import { useCalendarEvents } from "@/hooks/use-settings";
-import { ApiError } from "@/lib/api";
+} from "@/features/meetings/hooks/use-meetings";
+import { useCalendarEvents } from "@/features/settings/hooks/use-settings";
+import { ApiError } from "@/lib/api/client";
 import { Plus, Search, X } from "lucide-react";
 import { Spinner } from "@/components/ui/ui";
 

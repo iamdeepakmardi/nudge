@@ -5,7 +5,8 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Mic } from "lucide-react";
 import { Spinner } from "@/components/ui/ui";
-import { ApiError, authApi, saveAuthTokens } from "@/lib/api";
+import { ApiError, saveAuthTokens } from "@/lib/api/client";
+import { authApi } from "@/features/auth/api";
 
 export default function LoginPage() {
   const router = useRouter();

@@ -4,22 +4,23 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { AppShell } from "@/components/app-shell";
-import { useWorkspace } from "@/components/workspace-context";
-import { BillingSettingsTab } from "@/components/settings/billing-tab";
-import { IntegrationsSettingsTab } from "@/components/settings/integrations-tab";
-import { ProfileSettingsTab } from "@/components/settings/profile-tab";
-import { IntegrationRecord, SettingsTab } from "@/components/settings/types";
-import { WorkspaceSettingsTab } from "@/components/settings/workspace-tab";
-import { queryKeys } from "@/hooks/query-keys";
-import { useCurrentUser } from "@/hooks/use-auth";
+import { useWorkspace } from "@/features/workspaces/context";
+import { BillingSettingsTab } from "@/features/settings/components/billing-tab";
+import { IntegrationsSettingsTab } from "@/features/settings/components/integrations-tab";
+import { ProfileSettingsTab } from "@/features/settings/components/profile-tab";
+import { IntegrationRecord, SettingsTab } from "@/features/settings/types";
+import { WorkspaceSettingsTab } from "@/features/settings/components/workspace-tab";
+import { queryKeys } from "@/lib/query-keys";
+import { useCurrentUser } from "@/features/auth/hooks/use-auth";
 import {
   useBilling,
   useBillingInvoices,
   useBillingUsage,
   useCalendarStatus,
   useIntegrations,
-} from "@/hooks/use-settings";
-import { ApiError, calendarApi } from "@/lib/api";
+} from "@/features/settings/hooks/use-settings";
+import { ApiError } from "@/lib/api/client";
+import { calendarApi } from "@/features/settings/api";
 import { Building2, CreditCard, Plug, User, X } from "lucide-react";
 import { Skeleton, Spinner } from "@/components/ui/ui";
 
