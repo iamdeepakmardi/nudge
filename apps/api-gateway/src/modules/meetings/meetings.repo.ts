@@ -14,14 +14,48 @@ export async function listMeetingsForUser(params: {
 }) {
   const skip = (params.page - 1) * params.limit;
 
-  const where = {
-    workspace: {
+  const accessibleWorkspaces = await prisma.workspace.findMany({
+    where: {
+      ...(params.workspaceId ? { id: params.workspaceId } : {}),
       OR: [
         { ownerId: params.userId },
         { members: { some: { userId: params.userId } } },
       ],
     },
-    ...(params.workspaceId ? { workspaceId: params.workspaceId } : {}),
+    select: {
+      id: true,
+      ownerId: true,
+      members: {
+        where: { userId: params.userId },
+        select: { role: true },
+      },
+    },
+  });
+
+  if (accessibleWorkspaces.length === 0) {
+    return {
+      meetings: [],
+      pagination: {
+        page: params.page,
+        limit: params.limit,
+        total: 0,
+        totalPages: 1,
+      },
+    };
+  }
+
+  const roleByWorkspaceId = new Map<string, string>();
+  const workspaceIds: string[] = [];
+  for (const ws of accessibleWorkspaces) {
+    workspaceIds.push(ws.id);
+    roleByWorkspaceId.set(
+      ws.id,
+      ws.ownerId === params.userId ? "owner" : (ws.members[0]?.role ?? "viewer")
+    );
+  }
+
+  const where = {
+    workspaceId: workspaceIds.length === 1 ? workspaceIds[0]! : { in: workspaceIds },
     ...(params.status !== "all" ? { status: params.status as MeetingStatus } : {}),
     ...(params.q
       ? {
@@ -41,17 +75,6 @@ export async function listMeetingsForUser(params: {
   const [rawMeetings, total] = await Promise.all([
     prisma.meeting.findMany({
       where,
-      include: {
-        workspace: {
-          select: {
-            ownerId: true,
-            members: {
-              where: { userId: params.userId },
-              select: { role: true },
-            },
-          },
-        },
-      },
       orderBy: { createdAt: "desc" },
       skip,
       take: params.limit,
@@ -59,12 +82,9 @@ export async function listMeetingsForUser(params: {
     prisma.meeting.count({ where }),
   ]);
 
-  const meetings = rawMeetings.map(({ workspace, ...m }) => ({
+  const meetings = rawMeetings.map((m) => ({
     ...m,
-    userRole:
-      workspace.ownerId === params.userId
-        ? "owner"
-        : (workspace.members[0]?.role ?? "viewer"),
+    userRole: roleByWorkspaceId.get(m.workspaceId) ?? "viewer",
   }));
 
   return {
