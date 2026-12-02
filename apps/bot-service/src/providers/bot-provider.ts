@@ -14,7 +14,12 @@ export interface BotSessionInfo {
 
 export interface BotProvider {
   readonly name: "recall";
-  joinMeeting(input: { meetingId: string; meetingUrl: string; botName: string }): Promise<BotSessionInfo>;
+  joinMeeting(input: {
+    meetingId: string;
+    meetingUrl: string;
+    botName: string;
+    consentMessage?: string;
+  }): Promise<BotSessionInfo>;
   leaveMeeting(botId: string, meetingId: string): Promise<BotSessionInfo>;
   getStatus(botId: string, meetingId: string): Promise<BotSessionInfo>;
 }
@@ -38,15 +43,30 @@ export class RecallAiBotProvider implements BotProvider {
     };
   }
 
-  async joinMeeting(input: { meetingId: string; meetingUrl: string; botName: string }): Promise<BotSessionInfo> {
+  async joinMeeting(input: {
+    meetingId: string;
+    meetingUrl: string;
+    botName: string;
+    consentMessage?: string;
+  }): Promise<BotSessionInfo> {
+    const payload: Record<string, unknown> = {
+      meeting_url: input.meetingUrl,
+      bot_name: input.botName,
+      metadata: { meetingId: input.meetingId },
+    };
+    if (input.consentMessage?.trim()) {
+      payload.chat = {
+        on_bot_join: {
+          send_to: "everyone",
+          message: input.consentMessage.trim(),
+        },
+      };
+    }
+
     const res = await fetch(`${this.baseUrl}/bot/`, {
       method: "POST",
       headers: this.headers,
-      body: JSON.stringify({
-        meeting_url: input.meetingUrl,
-        bot_name: input.botName,
-        metadata: { meetingId: input.meetingId },
-      }),
+      body: JSON.stringify(payload),
     });
 
     if (!res.ok) {

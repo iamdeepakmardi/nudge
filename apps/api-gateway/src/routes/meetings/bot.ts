@@ -9,6 +9,7 @@ const router: ExpressRouter = Router();
 
 const BotJoinBodySchema = z.object({
   botName: z.string().min(1).optional(),
+  consentMessage: z.string().max(500).optional(),
 });
 
 // POST /api/meetings/:id/bot/join
@@ -21,7 +22,12 @@ router.post("/:id/bot/join", validateBody(BotJoinBodySchema), async (req, res) =
 
   const meeting = await prisma.meeting.findUnique({
     where: { id: access.meetingId },
-    select: { id: true, meetingUrl: true, workspaceId: true },
+    select: {
+      id: true,
+      meetingUrl: true,
+      workspaceId: true,
+      workspace: { select: { botName: true, botConsentMessage: true } },
+    },
   });
   if (!meeting) {
     res.status(404).json({ error: "Meeting not found" });
@@ -34,14 +40,17 @@ router.post("/:id/bot/join", validateBody(BotJoinBodySchema), async (req, res) =
     return;
   }
 
-  const { botName } = req.body as z.infer<typeof BotJoinBodySchema>;
+  const { botName, consentMessage } = req.body as z.infer<typeof BotJoinBodySchema>;
+  const resolvedBotName = botName ?? meeting.workspace.botName ?? undefined;
+  const resolvedConsentMessage = consentMessage ?? meeting.workspace.botConsentMessage ?? undefined;
 
   try {
     const result = await botServiceClient.joinMeeting({
       meetingId: meeting.id,
       meetingUrl: meeting.meetingUrl,
       workspaceId: meeting.workspaceId,
-      botName,
+      ...(resolvedBotName ? { botName: resolvedBotName } : {}),
+      ...(resolvedConsentMessage ? { consentMessage: resolvedConsentMessage } : {}),
       autoRecord: true,
     });
     res.status(202).json(result);

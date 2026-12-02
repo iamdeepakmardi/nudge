@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma, resolveWorkspaceAccess, WORKSPACE_ROLE_RANK } from "@nudge/db";
 import { validateBody } from "../../middleware/validate.js";
 import { storageAdapter } from "../../services/storage.service.js";
+import { AutoJoinRuleSchema } from "@nudge/types";
 
 const router: ExpressRouter = Router();
 
@@ -11,7 +12,10 @@ const CreateWorkspaceSchema = z.object({
 });
 
 const UpdateWorkspaceSchema = z.object({
-  name: z.string().trim().min(1, "Workspace name is required").max(80),
+  name: z.string().trim().min(1, "Workspace name is required").max(80).optional(),
+  autoJoinRule: AutoJoinRuleSchema.optional(),
+  botName: z.string().trim().max(80).nullable().optional(),
+  botConsentMessage: z.string().trim().max(500).nullable().optional(),
 });
 
 // GET /api/workspaces
@@ -98,10 +102,17 @@ router.patch("/:id", validateBody(UpdateWorkspaceSchema), async (req, res) => {
     return;
   }
 
-  const { name } = req.body as z.infer<typeof UpdateWorkspaceSchema>;
+  const { name, autoJoinRule, botName, botConsentMessage } = req.body as z.infer<
+    typeof UpdateWorkspaceSchema
+  >;
   const workspace = await prisma.workspace.update({
     where: { id: access.workspaceId },
-    data: { name },
+    data: {
+      ...(name !== undefined ? { name } : {}),
+      ...(autoJoinRule !== undefined ? { autoJoinRule } : {}),
+      ...(botName !== undefined ? { botName: botName || null } : {}),
+      ...(botConsentMessage !== undefined ? { botConsentMessage: botConsentMessage || null } : {}),
+    },
     include: {
       owner: { select: { id: true, name: true, email: true } },
       members: {

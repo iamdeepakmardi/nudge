@@ -38,9 +38,12 @@ export async function handleAiComplete(
 
   const resolvedHubspotToken =
     workspaceConfig?.hubspot?.config?.hubspotAccessToken ?? enrichedPayload.hubspotAccessToken;
+  const resolvedHubspotDealId =
+    workspaceConfig?.hubspot?.config?.hubspotDealId ?? enrichedPayload.hubspotDealId;
   const hubspotPayload: AiCompletePayload = {
     ...enrichedPayload,
     ...(resolvedHubspotToken !== undefined ? { hubspotAccessToken: resolvedHubspotToken } : {}),
+    ...(resolvedHubspotDealId ? { hubspotDealId: resolvedHubspotDealId } : {}),
   };
 
   const [slackResult, notionResult, hubspotResult] = await Promise.allSettled([

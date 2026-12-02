@@ -10,6 +10,7 @@ import {
   useRenameWorkspace,
   useRevokeInvite,
   useUpdateMemberRole,
+  useUpdateWorkspaceSettings,
 } from "@/hooks/use-workspaces";
 import { ApiError } from "@/lib/api";
 import { Spinner } from "@/components/ui/ui";
@@ -36,9 +37,15 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
   const [updatingMemberId, setUpdatingMemberId] = useState<string | null>(null);
   const [removingMemberId, setRemovingMemberId] = useState<string | null>(null);
   const [revokingInviteId, setRevokingInviteId] = useState<string | null>(null);
+  const [autoJoinRuleDraft, setAutoJoinRuleDraft] = useState<
+    "all" | "external_only" | "manual" | null
+  >(null);
+  const [botNameDraft, setBotNameDraft] = useState<string | null>(null);
+  const [botConsentDraft, setBotConsentDraft] = useState<string | null>(null);
 
   const createWorkspaceMutation = useCreateWorkspace();
   const renameWorkspaceMutation = useRenameWorkspace();
+  const updateWorkspaceSettingsMutation = useUpdateWorkspaceSettings();
   const deleteWorkspaceMutation = useDeleteWorkspace();
   const inviteMemberMutation = useInviteMember();
   const revokeInviteMutation = useRevokeInvite();
@@ -54,6 +61,30 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
   const primaryWorkspace = activeWorkspace;
   const canManageWorkspace = activeRole === "owner" || activeRole === "admin";
   const ownedWorkspacesCount = workspaces.filter((w) => w.currentUserRole === "owner").length;
+
+  const autoJoinRuleValue = autoJoinRuleDraft ?? primaryWorkspace?.autoJoinRule ?? "manual";
+  const botNameValue = botNameDraft ?? primaryWorkspace?.botName ?? "";
+  const botConsentValue = botConsentDraft ?? primaryWorkspace?.botConsentMessage ?? "";
+  const savingBotSettings = updateWorkspaceSettingsMutation.isPending;
+
+  async function saveBotSettings(e: React.FormEvent) {
+    e.preventDefault();
+    if (!activeWorkspaceId) return;
+    try {
+      await updateWorkspaceSettingsMutation.mutateAsync({
+        workspaceId: activeWorkspaceId,
+        autoJoinRule: autoJoinRuleValue,
+        botName: botNameValue.trim() || null,
+        botConsentMessage: botConsentValue.trim() || null,
+      });
+      setAutoJoinRuleDraft(null);
+      setBotNameDraft(null);
+      setBotConsentDraft(null);
+      onStatus("Bot & auto-join settings saved.");
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : "Failed to save bot settings.");
+    }
+  }
 
   async function createWorkspace(e: React.FormEvent) {
     e.preventDefault();
@@ -164,6 +195,9 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
                 setActiveWorkspaceId(e.target.value);
                 setRenameWorkspaceName(null);
                 setConfirmDeleteWs(false);
+                setAutoJoinRuleDraft(null);
+                setBotNameDraft(null);
+                setBotConsentDraft(null);
               }}
               aria-label="Select workspace"
               className={SETTINGS_INPUT_CLASS}
@@ -261,6 +295,72 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
           </div>
         )}
       </div>
+
+      {primaryWorkspace && canManageWorkspace && (
+        <form
+          onSubmit={saveBotSettings}
+          className="border border-stone-200 bg-white rounded-2xl p-5 shadow-xs space-y-4"
+        >
+          <div>
+            <h2 className="font-semibold text-stone-900">Bot &amp; Calendar Auto-Join</h2>
+            <p className="text-xs text-stone-500">
+              Configure how your Recall.ai notetaker joins Google Calendar events and announces recording
+            </p>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-4">
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-stone-700">Calendar Auto-Join Rule</span>
+              <select
+                value={autoJoinRuleValue}
+                onChange={(e) =>
+                  setAutoJoinRuleDraft(e.target.value as "all" | "external_only" | "manual")
+                }
+                className={`w-full ${SETTINGS_INPUT_CLASS}`}
+              >
+                <option value="manual">Manual only (never auto-join)</option>
+                <option value="external_only">External meetings only</option>
+                <option value="all">All calendar meetings with video links</option>
+              </select>
+            </label>
+
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-stone-700">Custom Bot Name</span>
+              <input
+                type="text"
+                maxLength={80}
+                value={botNameValue}
+                onChange={(e) => setBotNameDraft(e.target.value)}
+                placeholder="Nudge Notetaker"
+                className={`w-full ${SETTINGS_INPUT_CLASS}`}
+              />
+            </label>
+          </div>
+
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-stone-700">
+              Recording Consent Chat Message (optional)
+            </span>
+            <input
+              type="text"
+              maxLength={500}
+              value={botConsentValue}
+              onChange={(e) => setBotConsentDraft(e.target.value)}
+              placeholder="Hi! Nudge Notetaker has joined to record and summarize this meeting."
+              className={`w-full ${SETTINGS_INPUT_CLASS}`}
+            />
+          </label>
+
+          <button
+            type="submit"
+            disabled={savingBotSettings}
+            className="inline-flex items-center gap-2 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs cursor-pointer"
+          >
+            {savingBotSettings && <Spinner />}
+            {savingBotSettings ? "Saving..." : "Save Bot Settings"}
+          </button>
+        </form>
+      )}
 
       {primaryWorkspace && (
         <div className="border border-stone-200 bg-white rounded-2xl p-5 shadow-xs space-y-4">

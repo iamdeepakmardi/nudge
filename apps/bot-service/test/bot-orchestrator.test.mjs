@@ -208,11 +208,15 @@ test("RecallAiBotProvider.joinMeeting omits disallowed transcription_options", a
       meetingId: "44444444-4444-4444-8444-444444444444",
       meetingUrl: "https://meet.google.com/abc-defg-hij",
       botName: "Nudge Notetaker",
+      consentMessage: "Recording for notes.",
     });
 
     assert.equal(capturedUrl, "https://ap-northeast-1.recall.ai/api/v1/bot/");
     assert.equal("transcription_options" in capturedBody, false);
     assert.equal(capturedBody.meeting_url, "https://meet.google.com/abc-defg-hij");
+    assert.deepEqual(capturedBody.chat, {
+      on_bot_join: { send_to: "everyone", message: "Recording for notes." },
+    });
     assert.equal(session.botId, "bot_123");
     assert.equal(session.status, "joining");
 

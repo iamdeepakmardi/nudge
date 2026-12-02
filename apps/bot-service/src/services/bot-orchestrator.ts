@@ -111,6 +111,7 @@ export class BotOrchestrator {
     meetingId: string;
     meetingUrl: string;
     botName?: string;
+    consentMessage?: string;
     triggerPipeline?: boolean;
   }): Promise<BotSessionInfo> {
     this.triggeredTranscriptions.delete(input.meetingId);
@@ -118,6 +119,7 @@ export class BotOrchestrator {
       meetingId: input.meetingId,
       meetingUrl: input.meetingUrl,
       botName: input.botName ?? env.BOT_DEFAULT_NAME,
+      ...(input.consentMessage ? { consentMessage: input.consentMessage } : {}),
     });
 
     await this.repo.updateMeetingBotState(input.meetingId, {

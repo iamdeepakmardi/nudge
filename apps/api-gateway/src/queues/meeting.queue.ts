@@ -11,6 +11,12 @@ import {
 } from "../services/ai-analysis.service.js";
 import { checkUserQuota } from "../services/billing.service.js";
 import { botServiceClient } from "../services/bot.service.js";
+import {
+  extractMeetingUrl,
+  fetchUpcomingGoogleCalendarEvents,
+  getValidGoogleAccessToken,
+  isExternalCalendarEvent,
+} from "../routes/calendar/oauth.js";
 
 const QUEUE_NAME = "meeting-analysis";
 const SCHEDULER_QUEUE_NAME = "series-scheduler";
@@ -56,6 +62,9 @@ export async function runScheduledSeriesAutoJoin(logger: Logger): Promise<void> 
   const now = new Date();
   const activeSeries = await prisma.meetingSeries.findMany({
     where: { active: true, autoJoin: true },
+    include: {
+      workspace: { select: { botName: true, botConsentMessage: true } },
+    },
   });
 
   for (const series of activeSeries) {
@@ -98,6 +107,10 @@ export async function runScheduledSeriesAutoJoin(logger: Logger): Promise<void> 
         meetingId: meeting.id,
         meetingUrl: meeting.meetingUrl,
         workspaceId: meeting.workspaceId,
+        ...(series.workspace.botName ? { botName: series.workspace.botName } : {}),
+        ...(series.workspace.botConsentMessage
+          ? { consentMessage: series.workspace.botConsentMessage }
+          : {}),
         autoRecord: true,
       });
 
@@ -107,6 +120,110 @@ export async function runScheduledSeriesAutoJoin(logger: Logger): Promise<void> 
       );
     } catch (err) {
       logger.error({ err, seriesId: series.id }, "Scheduled auto-join failed for series");
+    }
+  }
+}
+
+export async function runCalendarAutoJoin(logger: Logger): Promise<void> {
+  const connections = await prisma.calendarConnection.findMany({
+    include: {
+      user: {
+        select: {
+          id: true,
+          email: true,
+          workspaces: {
+            where: { autoJoinRule: { not: "manual" } },
+            select: {
+              id: true,
+              autoJoinRule: true,
+              botName: true,
+              botConsentMessage: true,
+            },
+          },
+        },
+      },
+    },
+  });
+
+  for (const conn of connections) {
+    if (conn.user.workspaces.length === 0) continue;
+
+    try {
+      const token = await getValidGoogleAccessToken(conn.userId);
+      if (!token) continue;
+
+      const events = await fetchUpcomingGoogleCalendarEvents(token, 5);
+      for (const ev of events) {
+        const meetingUrl = extractMeetingUrl(ev);
+        const startStr = ev.start?.dateTime;
+        if (!meetingUrl || !startStr) continue;
+
+        for (const ws of conn.user.workspaces) {
+          if (ws.autoJoinRule === "external_only" && !isExternalCalendarEvent(ev, conn.user.email)) {
+            continue;
+          }
+
+          const existing = await prisma.meeting.findUnique({
+            where: {
+              workspaceId_calendarEventId: {
+                workspaceId: ws.id,
+                calendarEventId: ev.id,
+              },
+            },
+            select: { id: true },
+          });
+          if (existing) continue;
+
+          const quota = await checkUserQuota(conn.userId, { requireMeetingSlot: true });
+          if (!quota.allowed) {
+            logger.warn(
+              { userId: conn.userId, workspaceId: ws.id, eventId: ev.id, reason: quota.reason },
+              "Skipping calendar auto-join due to user quota"
+            );
+            continue;
+          }
+
+          let meetingId: string;
+          try {
+            const meeting = await prisma.meeting.create({
+              data: {
+                workspaceId: ws.id,
+                calendarEventId: ev.id,
+                occurrenceDate: new Date(startStr),
+                title: ev.summary?.trim() || "Calendar Meeting",
+                meetingUrl,
+              },
+            });
+            meetingId = meeting.id;
+          } catch (createErr: unknown) {
+            if (
+              typeof createErr === "object" &&
+              createErr !== null &&
+              "code" in createErr &&
+              (createErr as { code?: string }).code === "P2002"
+            ) {
+              continue;
+            }
+            throw createErr;
+          }
+
+          await botServiceClient.joinMeeting({
+            meetingId,
+            meetingUrl,
+            workspaceId: ws.id,
+            ...(ws.botName ? { botName: ws.botName } : {}),
+            ...(ws.botConsentMessage ? { consentMessage: ws.botConsentMessage } : {}),
+            autoRecord: true,
+          });
+
+          logger.info(
+            { workspaceId: ws.id, meetingId, calendarEventId: ev.id },
+            "Calendar auto-join dispatched bot for upcoming event"
+          );
+        }
+      }
+    } catch (err) {
+      logger.error({ err, userId: conn.userId }, "Calendar auto-join check failed for user");
     }
   }
 }
@@ -215,6 +332,7 @@ export async function initMeetingQueue(logger: Logger): Promise<void> {
       SCHEDULER_QUEUE_NAME,
       async () => {
         await runScheduledSeriesAutoJoin(logger);
+        await runCalendarAutoJoin(logger);
       },
       { connection }
     );

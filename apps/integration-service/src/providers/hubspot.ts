@@ -21,18 +21,28 @@ export async function pushToHubSpot(payload: AiCompletePayload): Promise<boolean
     .filter(Boolean)
     .join("\n");
 
+  const body: Record<string, unknown> = {
+    properties: {
+      hs_timestamp: new Date().toISOString(),
+      hs_note_body: noteBody,
+    },
+  };
+  if (payload.hubspotDealId) {
+    body.associations = [
+      {
+        to: { id: payload.hubspotDealId },
+        types: [{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: 214 }],
+      },
+    ];
+  }
+
   const res = await fetch("https://api.hubapi.com/crm/v3/objects/notes", {
     method: "POST",
     headers: {
       Authorization: `Bearer ${token}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      properties: {
-        hs_timestamp: new Date().toISOString(),
-        hs_note_body: noteBody,
-      },
-    }),
+    body: JSON.stringify(body),
   });
 
   return res.ok;

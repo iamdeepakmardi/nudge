@@ -10,6 +10,16 @@ export const workspacesApi = {
   rename: (workspaceId: string, payload: { name: string }) =>
     api.patch<{ workspace: WorkspaceInfo }>(`/api/workspaces/${workspaceId}`, payload),
 
+  updateSettings: (
+    workspaceId: string,
+    payload: {
+      name?: string;
+      autoJoinRule?: "all" | "external_only" | "manual";
+      botName?: string | null;
+      botConsentMessage?: string | null;
+    }
+  ) => api.patch<{ workspace: WorkspaceInfo }>(`/api/workspaces/${workspaceId}`, payload),
+
   delete: (workspaceId: string) => api.delete<void>(`/api/workspaces/${workspaceId}`),
 
   acceptInvite: (token: string) =>

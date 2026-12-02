@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const PlanSchema = z.enum(["free", "pro", "team"]);
 export const WorkspaceRoleSchema = z.enum(["owner", "admin", "member", "viewer"]);
+export const AutoJoinRuleSchema = z.enum(["all", "external_only", "manual"]);
 export const BotStatusSchema = z.enum([
   "idle",
   "joining",
@@ -96,6 +97,7 @@ export const BotJoinRequestSchema = z.object({
   meetingUrl: z.url(),
   workspaceId: z.uuid().optional(),
   botName: z.string().min(1).optional(),
+  consentMessage: z.string().max(500).optional(),
   autoRecord: z.boolean().optional(),
 });
 
@@ -218,6 +220,7 @@ export const NATSEventSchema = z.discriminatedUnion("type", [
 
 export type Plan = z.infer<typeof PlanSchema>;
 export type WorkspaceRole = z.infer<typeof WorkspaceRoleSchema>;
+export type AutoJoinRule = z.infer<typeof AutoJoinRuleSchema>;
 export type BotStatus = z.infer<typeof BotStatusSchema>;
 export type SentimentLabel = z.infer<typeof SentimentLabelSchema>;
 export type IntegrationProvider = z.infer<typeof IntegrationProviderSchema>;

@@ -27,6 +27,22 @@ export function useRenameWorkspace() {
   });
 }
 
+export function useUpdateWorkspaceSettings() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      workspaceId,
+      ...payload
+    }: {
+      workspaceId: string;
+      autoJoinRule?: "all" | "external_only" | "manual";
+      botName?: string | null;
+      botConsentMessage?: string | null;
+    }) => workspacesApi.updateSettings(workspaceId, payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.workspaces.all }),
+  });
+}
+
 export function useDeleteWorkspace() {
   const qc = useQueryClient();
   return useMutation({

@@ -32,6 +32,9 @@ export function IntegrationsSettingsTab({
   const [hubspotToken, setHubspotToken] = useState(
     integrations.hubspot?.config?.hubspotAccessToken ?? ""
   );
+  const [hubspotDealId, setHubspotDealId] = useState(
+    integrations.hubspot?.config?.hubspotDealId ?? ""
+  );
 
   const saveIntegrationMutation = useSaveIntegration(activeWorkspaceId);
   const testIntegrationMutation = useTestIntegration(activeWorkspaceId);
@@ -309,7 +312,10 @@ export function IntegrationsSettingsTab({
                   "hubspot",
                   {
                     enabled: e.target.checked,
-                    config: { hubspotAccessToken: hubspotToken },
+                    config: {
+                      hubspotAccessToken: hubspotToken,
+                      ...(hubspotDealId.trim() ? { hubspotDealId: hubspotDealId.trim() } : {}),
+                    },
                   },
                   "toggle"
                 )
@@ -319,20 +325,32 @@ export function IntegrationsSettingsTab({
             Enabled
           </label>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="grid sm:grid-cols-2 gap-2">
           <input
             type="password"
             value={hubspotToken}
             onChange={(e) => setHubspotToken(e.target.value)}
             placeholder="HubSpot Private App Access Token"
-            className={`flex-1 min-w-55 ${SETTINGS_INPUT_CLASS}`}
+            className={SETTINGS_INPUT_CLASS}
           />
+          <input
+            type="text"
+            value={hubspotDealId}
+            onChange={(e) => setHubspotDealId(e.target.value)}
+            placeholder="HubSpot Deal ID (optional)"
+            className={SETTINGS_INPUT_CLASS}
+          />
+        </div>
+        <div className="flex flex-wrap gap-2">
           <button
             disabled={pendingAction?.startsWith("hubspot:")}
             onClick={() =>
               void saveIntegration("hubspot", {
                 enabled: integrations.hubspot?.enabled ?? true,
-                config: { hubspotAccessToken: hubspotToken },
+                config: {
+                  hubspotAccessToken: hubspotToken,
+                  ...(hubspotDealId.trim() ? { hubspotDealId: hubspotDealId.trim() } : {}),
+                },
               })
             }
             className="inline-flex items-center gap-1.5 bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white font-medium text-sm px-4 py-2 rounded-lg shadow-xs cursor-pointer"

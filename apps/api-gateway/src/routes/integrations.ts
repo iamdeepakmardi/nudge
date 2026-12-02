@@ -1,6 +1,13 @@
 import { Router, type Router as ExpressRouter } from "express";
 import { z } from "zod";
-import { prisma, resolveWorkspaceAccess } from "@nudge/db";
+import {
+  decryptIntegrationConfig,
+  decryptSecret,
+  encryptIntegrationConfig,
+  encryptSecret,
+  prisma,
+  resolveWorkspaceAccess,
+} from "@nudge/db";
 import { IntegrationConfigSchema, IntegrationProviderSchema } from "@nudge/types";
 import { authMiddleware } from "../middleware/auth.js";
 import { validateBody } from "../middleware/validate.js";
@@ -45,8 +52,8 @@ router.get("/", async (req, res) => {
   const byProvider = new Map(rows.map((i) => [i.provider, i]));
   const integrations = PROVIDERS.map((provider) => {
     const existing = byProvider.get(provider);
-    return (
-      existing ?? {
+    if (!existing) {
+      return {
         id: null,
         workspaceId: access.workspaceId,
         provider,
@@ -55,8 +62,13 @@ router.get("/", async (req, res) => {
         config: null,
         lastTestedAt: null,
         lastTestStatus: null,
-      }
-    );
+      };
+    }
+    return {
+      ...existing,
+      webhookUrl: existing.webhookUrl ? decryptSecret(existing.webhookUrl) : null,
+      config: decryptIntegrationConfig(existing.config),
+    };
   });
 
   res.json({ integrations });
@@ -83,6 +95,16 @@ router.put("/:provider", validateBody(UpdateIntegrationSchema), async (req, res)
     return;
   }
 
+  const encryptedWebhook =
+    webhookUrl !== undefined
+      ? webhookUrl && !webhookUrl.startsWith("v1:")
+        ? encryptSecret(webhookUrl)
+        : webhookUrl
+      : undefined;
+  const encryptedConfig = encryptIntegrationConfig(
+    config as Record<string, string> | null | undefined
+  );
+
   const integration = await prisma.integration.upsert({
     where: {
       workspaceId_provider: {
@@ -92,19 +114,25 @@ router.put("/:provider", validateBody(UpdateIntegrationSchema), async (req, res)
     },
     update: {
       enabled,
-      ...(webhookUrl !== undefined ? { webhookUrl } : {}),
-      ...(config !== undefined && config !== null ? { config: config as Record<string, string> } : {}),
+      ...(encryptedWebhook !== undefined ? { webhookUrl: encryptedWebhook } : {}),
+      ...(encryptedConfig !== undefined ? { config: encryptedConfig } : {}),
     },
     create: {
       workspaceId: access.workspaceId,
       provider,
       enabled,
-      webhookUrl: webhookUrl ?? null,
-      ...(config !== undefined && config !== null ? { config: config as Record<string, string> } : {}),
+      webhookUrl: encryptedWebhook ?? null,
+      ...(encryptedConfig !== undefined ? { config: encryptedConfig } : {}),
     },
   });
 
-  res.json({ integration });
+  res.json({
+    integration: {
+      ...integration,
+      webhookUrl: integration.webhookUrl ? decryptSecret(integration.webhookUrl) : null,
+      config: decryptIntegrationConfig(integration.config),
+    },
+  });
 });
 
 // POST /api/integrations/:provider/test
@@ -135,14 +163,15 @@ router.post("/:provider/test", async (req, res) => {
 
   let ok = false;
   let message = "Test failed";
-  const cfg = (existing.config ?? {}) as Record<string, string>;
+  const cfg = decryptIntegrationConfig(existing.config) ?? {};
+  const decryptedWebhookUrl = existing.webhookUrl ? decryptSecret(existing.webhookUrl) : null;
 
   try {
     if (provider === "slack") {
-      if (!existing.webhookUrl) {
+      if (!decryptedWebhookUrl) {
         message = "Missing Slack webhook URL";
       } else {
-        const resp = await fetch(existing.webhookUrl, {
+        const resp = await fetch(decryptedWebhookUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text: "Nudge test webhook: integration connected successfully." }),
@@ -152,7 +181,7 @@ router.post("/:provider/test", async (req, res) => {
       }
     } else if (provider === "notion") {
       const apiKey = cfg.notionApiKey;
-      const dbId = cfg.notionDatabaseId ?? existing.webhookUrl;
+      const dbId = cfg.notionDatabaseId ?? decryptedWebhookUrl;
       if (!apiKey || !dbId) {
         message = "Missing Notion API Key or Database ID";
       } else {

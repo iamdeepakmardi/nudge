@@ -9,6 +9,7 @@ export interface AiCompletePayload {
   notionDatabaseId?: string;
   notionApiKey?: string;
   hubspotAccessToken?: string;
+  hubspotDealId?: string;
 }
 
 export interface ProviderSetting {

@@ -1,6 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { handleAiComplete, pushToSlack, pushToNotion } from "../dist/index.js";
+import {
+  handleAiComplete,
+  pushToNotion,
+  pushToSlack,
+} from "../dist/index.js";
+import { pushToHubSpot } from "../dist/providers/hubspot.js";
+import {
+  decryptIntegrationConfig,
+  decryptSecret,
+  encryptIntegrationConfig,
+  encryptSecret,
+} from "@nudge/db";
 
 test("pushToSlack returns false when no webhook is configured", async () => {
   const ok = await pushToSlack({ meetingId: "m-1", summary: "Test" });
@@ -22,4 +33,83 @@ test("handleAiComplete respects disabled per-workspace integration settings", as
     })
   );
   assert.deepEqual(result, { slack: false, notion: false, hubspot: false });
+});
+
+test("encryptSecret and decryptSecret round-trip and preserve legacy plaintext", () => {
+  const cipher = encryptSecret("secret_notion_123");
+  assert.ok(cipher.startsWith("v1:"));
+  assert.notEqual(cipher, "secret_notion_123");
+  assert.equal(decryptSecret(cipher), "secret_notion_123");
+  assert.equal(decryptSecret("legacy-plaintext"), "legacy-plaintext");
+
+  const encCfg = encryptIntegrationConfig({
+    notionApiKey: "secret_abc",
+    notionDatabaseId: "db_123",
+  });
+  assert.ok(encCfg.notionApiKey.startsWith("v1:"));
+  assert.equal(encCfg.notionDatabaseId, "db_123");
+
+  const decCfg = decryptIntegrationConfig(encCfg);
+  assert.deepEqual(decCfg, { notionApiKey: "secret_abc", notionDatabaseId: "db_123" });
+});
+
+test("pushToNotion writes summary, decisions, and action items blocks", async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedBody = null;
+  globalThis.fetch = async (_url, init) => {
+    capturedBody = JSON.parse(String(init?.body ?? "{}"));
+    return new Response(JSON.stringify({ id: "page_1" }), { status: 200 });
+  };
+
+  try {
+    const ok = await pushToNotion({
+      meetingId: "m-2",
+      title: "Product Sync",
+      summary: "Aligned on Q3 roadmap.",
+      decisions: ["Ship v2 on Friday"],
+      actionItems: [{ owner: "Alex", task: "Publish release notes", deadline: "Thu" }],
+      notionApiKey: "secret_key",
+      notionDatabaseId: "db_1",
+    });
+    assert.equal(ok, true);
+    const types = capturedBody.children.map((b) => b.type);
+    assert.deepEqual(types, [
+      "heading_2",
+      "paragraph",
+      "heading_2",
+      "bulleted_list_item",
+      "heading_2",
+      "to_do",
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("pushToHubSpot wires hubspotDealId into associations", async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedBody = null;
+  globalThis.fetch = async (_url, init) => {
+    capturedBody = JSON.parse(String(init?.body ?? "{}"));
+    return new Response(JSON.stringify({ id: "note_1" }), { status: 201 });
+  };
+
+  try {
+    const ok = await pushToHubSpot({
+      meetingId: "m-3",
+      title: "Discovery Call",
+      summary: "Customer interested in annual plan.",
+      hubspotAccessToken: "pat-123",
+      hubspotDealId: "987654321",
+    });
+    assert.equal(ok, true);
+    assert.deepEqual(capturedBody.associations, [
+      {
+        to: { id: "987654321" },
+        types: [{ associationCategory: "HUBSPOT_DEFINED", associationTypeId: 214 }],
+      },
+    ]);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });

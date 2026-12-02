@@ -18,7 +18,7 @@ import { useMeetingDetail, useMeetingTranscript } from "@/hooks/use-meetings";
 import { WS_URL, meetingsApi } from "@/lib/api";
 import { useLiveAudioCapture } from "@/lib/use-live-audio";
 import type { TranscriptSegment } from "@nudge/types";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Download } from "lucide-react";
 import { Skeleton } from "@/components/ui/ui";
 
 function MeetingDetailContent() {
@@ -36,6 +36,7 @@ function MeetingDetailContent() {
   const [wsStatus, setWsStatus] = useState<
     "connecting" | "connected" | "reconnecting" | "disconnected"
   >("connecting");
+  const [playbackRate, setPlaybackRate] = useState(1);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -168,8 +169,128 @@ function MeetingDetailContent() {
     const audio = audioRef.current;
     if (!audio) return;
     audio.currentTime = Math.max(0, ms / 1000);
+    audio.playbackRate = playbackRate;
     void audio.play().catch(() => {});
   }
+
+  useEffect(() => {
+    if (audioRef.current) {
+      audioRef.current.playbackRate = playbackRate;
+    }
+  }, [playbackRate, audioObjectUrl]);
+
+  function buildNotesMarkdown() {
+    if (!meeting) return "";
+    const lines: string[] = [`# ${meeting.title}`, ""];
+    if (meeting.startedAt) {
+      lines.push(`**Date:** ${new Date(meeting.startedAt).toLocaleString()}`, "");
+    }
+    if (meeting.aiSummary) {
+      lines.push("## Executive Summary", "", meeting.aiSummary, "");
+    }
+    if (meeting.decisions && meeting.decisions.length > 0) {
+      lines.push("## Key Decisions", "");
+      for (const d of meeting.decisions) lines.push(`- ${d}`);
+      lines.push("");
+    }
+    if (meeting.actionItems.length > 0) {
+      lines.push("## Action Items", "");
+      for (const item of meeting.actionItems) {
+        const mark = item.done ? "x" : " ";
+        const owner = item.ownerName ? `**${item.ownerName}**: ` : "";
+        const deadline = item.deadline ? ` *(due ${item.deadline})*` : "";
+        lines.push(`- [${mark}] ${owner}${item.task}${deadline}`);
+      }
+      lines.push("");
+    }
+    if (meeting.participants.length > 0) {
+      lines.push("## Participants", "");
+      for (const p of meeting.participants) {
+        lines.push(`- ${p.name} (${p.talkPct}% talk time)`);
+      }
+      lines.push("");
+    }
+    return lines.join("\n");
+  }
+
+  function exportNotesMarkdown() {
+    if (!meeting) return;
+    const md = buildNotesMarkdown();
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${meeting.title || "meeting-notes"}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function exportNotesPdf() {
+    if (!meeting) return;
+    const escapeHtml = (str: string) =>
+      str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+
+    const decisionsHtml =
+      meeting.decisions && meeting.decisions.length > 0
+        ? `<h2>Key Decisions</h2><ul>${meeting.decisions
+            .map((d) => `<li>${escapeHtml(d)}</li>`)
+            .join("")}</ul>`
+        : "";
+
+    const actionItemsHtml =
+      meeting.actionItems.length > 0
+        ? `<h2>Action Items</h2><ul>${meeting.actionItems
+            .map(
+              (item) =>
+                `<li>${item.done ? "☑" : "☐"} <strong>${escapeHtml(
+                  item.ownerName || "Unassigned"
+                )}</strong>: ${escapeHtml(item.task)}${
+                  item.deadline ? ` <em>(${escapeHtml(item.deadline)})</em>` : ""
+                }</li>`
+            )
+            .join("")}</ul>`
+        : "";
+
+    const win = window.open("", "_blank", "noopener,noreferrer");
+    if (!win) {
+      setError("Please allow pop-ups to export PDF notes.");
+      return;
+    }
+    win.document.write(`<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(meeting.title)} - Notes</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #1c1917; max-width: 760px; margin: 40px auto; padding: 0 24px; line-height: 1.6; }
+    h1 { font-size: 24px; margin-bottom: 4px; }
+    h2 { font-size: 16px; margin-top: 24px; border-bottom: 1px solid #e7e5e4; padding-bottom: 4px; }
+    .meta { color: #78716c; font-size: 13px; margin-bottom: 24px; }
+    p { white-space: pre-line; }
+    ul { padding-left: 20px; }
+    li { margin-bottom: 6px; }
+  </style>
+</head>
+<body>
+  <h1>${escapeHtml(meeting.title)}</h1>
+  <div class="meta">${meeting.startedAt ? escapeHtml(new Date(meeting.startedAt).toLocaleString()) : ""}</div>
+  ${meeting.aiSummary ? `<h2>Executive Summary</h2><p>${escapeHtml(meeting.aiSummary)}</p>` : ""}
+  ${decisionsHtml}
+  ${actionItemsHtml}
+</body>
+</html>`);
+    win.document.close();
+    win.focus();
+    win.print();
+  }
+
+  const hasExportableNotes = Boolean(
+    meeting?.aiSummary || (meeting?.decisions && meeting.decisions.length > 0) || meeting?.actionItems.length
+  );
 
   const meetingWorkspace = workspaces.find((w) => w.id === meeting?.workspaceId);
   const workspacePeople = meetingWorkspace
@@ -262,17 +383,67 @@ function MeetingDetailContent() {
             </div>
           ) : audioObjectUrl ? (
             <div className="border border-stone-200 bg-white rounded-2xl p-4 shadow-xs">
-              <p className="text-xs font-semibold text-stone-600 mb-2">
-                Meeting Recording Playback
-              </p>
-              <audio ref={audioRef} controls src={audioObjectUrl} className="w-full" />
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <p className="text-xs font-semibold text-stone-600">
+                  Meeting Recording Playback
+                </p>
+                <div className="flex items-center gap-1" role="group" aria-label="Playback speed">
+                  {[0.75, 1, 1.25, 1.5, 1.75, 2].map((rate) => (
+                    <button
+                      key={rate}
+                      type="button"
+                      onClick={() => setPlaybackRate(rate)}
+                      className={`text-xs font-medium px-2 py-0.5 rounded-md border transition-colors cursor-pointer ${
+                        playbackRate === rate
+                          ? "bg-orange-600 text-white border-orange-600"
+                          : "bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100"
+                      }`}
+                    >
+                      {rate}x
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <audio
+                ref={audioRef}
+                controls
+                src={audioObjectUrl}
+                onLoadedMetadata={() => {
+                  if (audioRef.current) audioRef.current.playbackRate = playbackRate;
+                }}
+                onPlay={() => {
+                  if (audioRef.current) audioRef.current.playbackRate = playbackRate;
+                }}
+                className="w-full"
+              />
             </div>
           ) : null}
 
           <div className="grid lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-6">
               <div className="border border-stone-200 bg-white rounded-2xl p-5 shadow-xs">
-                <h2 className="font-semibold text-stone-900 mb-3">AI Executive Summary</h2>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h2 className="font-semibold text-stone-900">AI Executive Summary</h2>
+                  {hasExportableNotes && (
+                    <div className="flex items-center gap-1.5">
+                      <Download className="h-3.5 w-3.5 text-stone-400" />
+                      <button
+                        type="button"
+                        onClick={exportNotesMarkdown}
+                        className="text-xs font-medium px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-orange-50 text-stone-700 hover:text-orange-700 border border-stone-200 transition-colors cursor-pointer"
+                      >
+                        MD
+                      </button>
+                      <button
+                        type="button"
+                        onClick={exportNotesPdf}
+                        className="text-xs font-medium px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-orange-50 text-stone-700 hover:text-orange-700 border border-stone-200 transition-colors cursor-pointer"
+                      >
+                        PDF
+                      </button>
+                    </div>
+                  )}
+                </div>
                 {meeting.aiSummary ? (
                   <p className="text-sm text-stone-700 whitespace-pre-line leading-relaxed">
                     {meeting.aiSummary}

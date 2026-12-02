@@ -6,6 +6,7 @@ export interface IntegrationRecord {
     notionApiKey?: string;
     notionDatabaseId?: string;
     hubspotAccessToken?: string;
+    hubspotDealId?: string;
   } | null;
   lastTestStatus?: string | null;
 }

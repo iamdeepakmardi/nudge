@@ -56,6 +56,7 @@ export interface MeetingDetail {
   recordingUrl?: string | null;
   botId?: string | null;
   botStatus?: string | null;
+  startedAt?: string | null;
   participants: { id: string; name: string; talkPct: number }[];
   actionItems: ActionItem[];
 }

@@ -4,6 +4,7 @@ export const prisma = globalForPrisma.prisma ?? new PrismaClient();
 if (process.env.NODE_ENV !== "production") {
     globalForPrisma.prisma = prisma;
 }
+export { encryptSecret, decryptSecret, encryptIntegrationConfig, decryptIntegrationConfig, } from "./crypto.js";
 export const WORKSPACE_ROLE_RANK = {
     viewer: 1,
     member: 2,

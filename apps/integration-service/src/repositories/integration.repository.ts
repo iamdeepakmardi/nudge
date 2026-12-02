@@ -1,4 +1,4 @@
-import { prisma } from "@nudge/db";
+import { decryptIntegrationConfig, decryptSecret, prisma } from "@nudge/db";
 import { env } from "../config/env.js";
 import type { WorkspaceIntegrationConfig } from "../types.js";
 
@@ -33,13 +33,10 @@ export async function getWorkspaceIntegrations(meetingId: string): Promise<Works
 
     const config: WorkspaceIntegrationConfig = { title: meeting.title };
     for (const integration of meeting.workspace.integrations) {
-      const parsedConfig =
-        integration.config && typeof integration.config === "object"
-          ? (integration.config as Record<string, string>)
-          : null;
+      const parsedConfig = decryptIntegrationConfig(integration.config);
       const setting = {
         enabled: integration.enabled,
-        webhookUrl: integration.webhookUrl,
+        webhookUrl: integration.webhookUrl ? decryptSecret(integration.webhookUrl) : null,
         config: parsedConfig,
       };
       if (integration.provider === "slack") {

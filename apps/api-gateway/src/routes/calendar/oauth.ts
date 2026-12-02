@@ -10,10 +10,48 @@ export interface GoogleCalendarApiEvent {
   hangoutLink?: string;
   location?: string;
   description?: string;
+  attendees?: Array<{ email?: string; self?: boolean }>;
+  organizer?: { email?: string; self?: boolean };
   conferenceData?: {
     entryPoints?: Array<{ entryPointType?: string; uri?: string }>;
   };
   start?: { dateTime?: string; date?: string };
+}
+
+export function isExternalCalendarEvent(event: GoogleCalendarApiEvent, userEmail: string): boolean {
+  const userDomain = userEmail.split("@")[1]?.toLowerCase();
+  if (!userDomain) return true;
+
+  const participantEmails: string[] = [];
+  for (const att of event.attendees ?? []) {
+    if (!att.self && att.email) participantEmails.push(att.email);
+  }
+  if (event.organizer && !event.organizer.self && event.organizer.email) {
+    participantEmails.push(event.organizer.email);
+  }
+
+  return participantEmails.some((email) => {
+    const domain = email.split("@")[1]?.toLowerCase();
+    return Boolean(domain) && domain !== userDomain;
+  });
+}
+
+export async function fetchUpcomingGoogleCalendarEvents(
+  googleToken: string,
+  windowMinutes = 5
+): Promise<GoogleCalendarApiEvent[]> {
+  const now = Date.now();
+  const timeMin = new Date(now - 60_000).toISOString();
+  const timeMax = new Date(now + windowMinutes * 60_000).toISOString();
+  const url = `https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=${encodeURIComponent(timeMin)}&timeMax=${encodeURIComponent(timeMax)}&singleEvents=true&orderBy=startTime&maxResults=20`;
+
+  const resp = await fetch(url, {
+    headers: { Authorization: `Bearer ${googleToken}` },
+  });
+  if (!resp.ok) return [];
+
+  const data = (await resp.json()) as { items?: GoogleCalendarApiEvent[] };
+  return data.items ?? [];
 }
 
 export function getOAuthConfig() {

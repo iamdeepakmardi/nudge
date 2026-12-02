@@ -9,6 +9,12 @@ if (process.env.NODE_ENV !== "production") {
 }
 
 export type { WorkspaceRole };
+export {
+  encryptSecret,
+  decryptSecret,
+  encryptIntegrationConfig,
+  decryptIntegrationConfig,
+} from "./crypto.js";
 
 export const WORKSPACE_ROLE_RANK: Record<WorkspaceRole, number> = {
   viewer: 1,
