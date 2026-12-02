@@ -1,0 +1,123 @@
+"use client";
+
+import { useState } from "react";
+import { ApiError } from "@/lib/api/client";
+import { Badge, Button, Card, Spinner } from "@/components/ui/ui";
+import { calendarApi } from "../../api";
+import { useDisconnectCalendar } from "../../hooks/use-settings";
+import { GoogleCalendarIcon } from "./provider-icons";
+
+interface GoogleCalendarCardProps {
+  connected: boolean;
+  onStatus: (msg: string) => void;
+}
+
+export function GoogleCalendarCard({ connected, onStatus }: GoogleCalendarCardProps) {
+  const [connecting, setConnecting] = useState(false);
+  const [confirmDisconnect, setConfirmDisconnect] = useState(false);
+  const disconnectMutation = useDisconnectCalendar();
+  const disconnecting = disconnectMutation.isPending;
+
+  async function handleConnect() {
+    setConnecting(true);
+    try {
+      const data = await calendarApi.authUrl();
+      if (data.codeVerifier) sessionStorage.setItem("nudge_pkce_verifier", data.codeVerifier);
+      if (data.state) sessionStorage.setItem("nudge_oauth_state", data.state);
+      if (data.url) window.location.assign(data.url);
+    } catch (err) {
+      onStatus(err instanceof ApiError ? err.message : "Failed to start Google Calendar auth.");
+    } finally {
+      setConnecting(false);
+    }
+  }
+
+  async function handleDisconnect() {
+    try {
+      await disconnectMutation.mutateAsync();
+      setConfirmDisconnect(false);
+      onStatus("Google Calendar disconnected.");
+    } catch {
+      onStatus("Failed to disconnect Google Calendar.");
+    }
+  }
+
+  return (
+    <Card className="p-5">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5">
+          <div className="h-10 w-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
+            <GoogleCalendarIcon />
+          </div>
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-semibold text-stone-900">Google Calendar</h3>
+              <Badge variant={connected ? "emerald" : "stone"}>
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    connected ? "bg-emerald-500" : "bg-stone-400"
+                  }`}
+                />
+                {connected ? "Connected" : "Not connected"}
+              </Badge>
+            </div>
+            <p className="text-xs text-stone-500 mt-1">
+              {connected
+                ? "Upcoming meetings are synced and visible on your dashboard."
+                : "Auto-detect upcoming Google Meet and Zoom calls on your schedule."}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant={connected ? "secondary" : "primary"}
+            size="sm"
+            onClick={() => void handleConnect()}
+            disabled={connecting || disconnecting}
+          >
+            {connecting && <Spinner className="h-3.5 w-3.5" />}
+            {connecting ? "Connecting..." : connected ? "Reconnect" : "Connect Calendar"}
+          </Button>
+
+          {connected &&
+            (confirmDisconnect ? (
+              <div className="flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="danger"
+                  size="sm"
+                  onClick={() => void handleDisconnect()}
+                  disabled={disconnecting}
+                >
+                  {disconnecting && <Spinner className="h-3.5 w-3.5" />}
+                  Confirm
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setConfirmDisconnect(false)}
+                  disabled={disconnecting}
+                >
+                  Cancel
+                </Button>
+              </div>
+            ) : (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setConfirmDisconnect(true)}
+                disabled={connecting || disconnecting}
+                className="text-red-600 hover:text-red-700 hover:bg-red-50"
+              >
+                Disconnect
+              </Button>
+            ))}
+        </div>
+      </div>
+    </Card>
+  );
+}
