@@ -17,7 +17,11 @@ from config import (
     logger,
     mongo_client,
 )
-from db_sync import sync_segments_to_postgres_sync
+from db_sync import (
+    rename_speaker_in_postgres_sync,
+    sync_segments_to_postgres_sync,
+    update_segment_in_postgres_sync,
+)
 from providers import infer_media_ext as _infer_media_ext, transcribe_audio_bytes
 from ws_live import handle_ws_transcribe_live
 
@@ -123,6 +127,16 @@ async def update_segment(meeting_id: str, segment_id: str, req: UpdateSegmentReq
             )
         except Exception as exc:
             capture_backend_error("mongo_update", exc, meetingId=meeting_id, segmentId=segment_id)
+        try:
+            await asyncio.to_thread(
+                update_segment_in_postgres_sync,
+                meeting_id,
+                segment_id,
+                req.text,
+                req.speaker,
+            )
+        except Exception as exc:
+            capture_backend_error("postgres_update", exc, meetingId=meeting_id, segmentId=segment_id)
     return {"updated": True, "segmentId": segment_id}
 
 
@@ -135,6 +149,15 @@ async def rename_speaker(meeting_id: str, req: RenameSpeakerRequest):
         )
     except Exception as exc:
         capture_backend_error("mongo_rename", exc, meetingId=meeting_id)
+    try:
+        await asyncio.to_thread(
+            rename_speaker_in_postgres_sync,
+            meeting_id,
+            req.oldSpeaker,
+            req.newSpeaker,
+        )
+    except Exception as exc:
+        capture_backend_error("postgres_rename", exc, meetingId=meeting_id)
     return {"updated": True, "oldSpeaker": req.oldSpeaker, "newSpeaker": req.newSpeaker}
 
 

@@ -141,19 +141,38 @@ async def transcribe_with_groq(
     if settings.GROQ_WHISPER_LANGUAGE:
         form_data["language"] = settings.GROQ_WHISPER_LANGUAGE
 
+    last_exc: Optional[Exception] = None
     async with httpx.AsyncClient(timeout=120.0) as client:
-        resp = await client.post(
-            "https://api.groq.com/openai/v1/audio/transcriptions",
-            headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"},
-            data=form_data,
-            files={"file": (f"recording.{ext}", audio_bytes, content_type)},
-        )
-        if resp.status_code >= 400:
-            raise HTTPException(
-                status_code=502,
-                detail=f"Groq Whisper transcription failed ({resp.status_code}): {resp.text}",
-            )
-        return extract_segments_from_groq(meeting_id, resp.json())
+        for attempt in range(3):
+            try:
+                resp = await client.post(
+                    "https://api.groq.com/openai/v1/audio/transcriptions",
+                    headers={"Authorization": f"Bearer {settings.GROQ_API_KEY}"},
+                    data=form_data,
+                    files={"file": (f"recording.{ext}", audio_bytes, content_type)},
+                )
+                if resp.status_code in (429, 500, 502, 503, 504) and attempt < 2:
+                    await asyncio.sleep(0.5 * (2 ** attempt))
+                    continue
+                if resp.status_code >= 400:
+                    raise HTTPException(
+                        status_code=502,
+                        detail=f"Groq Whisper transcription failed ({resp.status_code}): {resp.text}",
+                    )
+                return extract_segments_from_groq(meeting_id, resp.json())
+            except httpx.HTTPError as exc:
+                last_exc = exc
+                if attempt < 2:
+                    await asyncio.sleep(0.5 * (2 ** attempt))
+                    continue
+                raise HTTPException(
+                    status_code=502,
+                    detail=f"Groq Whisper request failed: {exc}",
+                ) from exc
+    raise HTTPException(
+        status_code=502,
+        detail=f"Groq Whisper request failed: {last_exc}",
+    )
 
 
 def apply_recall_speaker_names(

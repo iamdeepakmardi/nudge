@@ -4,7 +4,7 @@ from typing import Optional, Tuple
 import boto3
 from botocore.exceptions import ClientError
 
-from config import settings
+from config import capture_backend_error, settings
 
 
 class S3AudioStorage:
@@ -49,7 +49,8 @@ class S3AudioStorage:
                 ContentType=content_type,
             )
             return key, f"/api/meetings/{meeting_id}/recording"
-        except Exception:
+        except Exception as exc:
+            capture_backend_error("s3_upload", exc, meetingId=meeting_id)
             return None
 
 
