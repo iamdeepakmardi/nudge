@@ -100,7 +100,7 @@ wss.on("connection", async (ws, req) => {
 });
 
 // 30s heartbeat to clean up dead/dropped connections
-setInterval(() => {
+const heartbeatInterval = setInterval(() => {
   for (const ws of wss.clients) {
     if (!alive.get(ws)) {
       ws.terminate();
@@ -110,6 +110,7 @@ setInterval(() => {
     ws.ping();
   }
 }, 30_000);
+heartbeatInterval.unref();
 
 function broadcastSegment(segment: TranscriptSegment) {
   const room = rooms.get(segment.meetingId);
@@ -194,7 +195,11 @@ async function startNatsSubscriber() {
   }
 }
 
-server.listen(PORT, () => {
-  logger.info(`Streaming Gateway listening on ws://localhost:${PORT} (metrics at /metrics)`);
-  void startNatsSubscriber();
-});
+if (process.env.NODE_ENV !== "test") {
+  server.listen(PORT, () => {
+    logger.info(`Streaming Gateway listening on ws://localhost:${PORT} (metrics at /metrics)`);
+    void startNatsSubscriber();
+  });
+}
+
+export { server, wss, rooms, broadcastSegment };
