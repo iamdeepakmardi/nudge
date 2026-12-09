@@ -15,5 +15,8 @@ export async function sendDigestSlack(data: DigestPayload): Promise<boolean> {
       text: `*Meeting Digest (${headerTitle})*\n${data.summary ?? "Your meeting summary is ready."}`,
     }),
   });
-  return resp.ok;
+  if (!resp.ok) {
+    throw new Error(`Slack webhook failed (${resp.status})`);
+  }
+  return true;
 }

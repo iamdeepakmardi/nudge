@@ -25,7 +25,10 @@ async function sendResendEmail(to: string, subject: string, text: string): Promi
       text,
     }),
   });
-  return resp.ok;
+  if (!resp.ok) {
+    throw new Error(`Resend API error (${resp.status})`);
+  }
+  return true;
 }
 
 export async function sendDigestEmail(data: DigestPayload): Promise<boolean> {
