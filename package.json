@@ -5,7 +5,9 @@
   "main": "index.js",
   "scripts": {
     "build": "pnpm -r build",
-    "test": "pnpm --filter @nudge/types test && pnpm --filter api-gateway test && pnpm --filter bot-service test && pnpm --filter integration-service test && pnpm --filter notification-service test"
+    "test": "pnpm --filter @nudge/types test && pnpm --filter api-gateway test && pnpm --filter bot-service test && pnpm --filter streaming-gateway test && pnpm --filter integration-service test && pnpm --filter notification-service test",
+    "test:python": "apps/ai-service/.venv/bin/python -m unittest discover -s apps/ai-service/tests -p 'test_*.py' && apps/transcription-service/.venv/bin/python -m unittest discover -s apps/transcription-service/tests -p 'test_*.py'",
+    "test:all": "pnpm test && pnpm test:python"
   },
   "keywords": [],
   "author": "",

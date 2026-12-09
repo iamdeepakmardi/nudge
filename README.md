@@ -110,5 +110,22 @@ docker compose up --build
 
 ---
 
+## 🧪 Testing
+
+Each service has its own dedicated test directory:
+- **Node.js / TypeScript**: `<service>/test/*.test.mjs` (`node --test`)
+- **Python**: `apps/ai-service/tests/test_*.py` and `apps/transcription-service/tests/test_*.py` (`unittest`)
+- **Go**: `apps/billing-service/*_test.go` (`go test ./...`)
+
+Run the full test suite from the repo root:
+```bash
+pnpm build       # Compile TypeScript packages & services
+pnpm test        # Run all Node.js/TypeScript service tests
+pnpm test:python # Run Python tests (ai-service & transcription-service)
+pnpm test:all    # Run both Node.js and Python test suites
+```
+
+---
+
 ## ⚖️ License
 MIT

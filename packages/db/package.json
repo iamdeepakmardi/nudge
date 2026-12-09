@@ -17,7 +17,6 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^6.19.3",
     "pg": "^8.23.1"
   },
