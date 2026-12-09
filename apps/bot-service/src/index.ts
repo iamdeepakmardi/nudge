@@ -1,4 +1,5 @@
-import express, { type Express } from "express";
+import crypto from "node:crypto";
+import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import { connect, StringCodec, type NatsConnection } from "nats";
 import { z } from "zod";
 import { initObservability } from "@nudge/observability";
@@ -30,7 +31,35 @@ app.get("/health", (_req, res) => {
 
 app.get("/metrics", obs.expressMetricsHandler());
 
-app.post("/bots/join", async (req, res) => {
+export function requireServiceAuth(req: Request, res: Response, next: NextFunction) {
+  const secret = process.env.INTERNAL_SERVICE_SECRET ?? env.INTERNAL_SERVICE_SECRET;
+  const nodeEnv = process.env.NODE_ENV ?? env.NODE_ENV;
+  if (!secret) {
+    if (nodeEnv === "production") {
+      res.status(503).json({ error: "Service authentication not configured" });
+      return;
+    }
+    next();
+    return;
+  }
+
+  const provided = req.headers["x-service-token"];
+  if (typeof provided !== "string") {
+    res.status(401).json({ error: "Missing service authentication token" });
+    return;
+  }
+
+  const expectedBuf = Buffer.from(secret);
+  const providedBuf = Buffer.from(provided);
+  if (expectedBuf.length !== providedBuf.length || !crypto.timingSafeEqual(expectedBuf, providedBuf)) {
+    res.status(401).json({ error: "Invalid service authentication token" });
+    return;
+  }
+
+  next();
+}
+
+app.post("/bots/join", requireServiceAuth, async (req, res) => {
   const parsed = BotJoinRequestSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Invalid join request", details: parsed.error.issues });
@@ -46,7 +75,7 @@ app.post("/bots/join", async (req, res) => {
 });
 
 const LeaveSchema = z.object({ meetingId: z.uuid() });
-app.post("/bots/leave", async (req, res) => {
+app.post("/bots/leave", requireServiceAuth, async (req, res) => {
   const parsed = LeaveSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Valid meetingId is required" });
@@ -60,7 +89,7 @@ app.post("/bots/leave", async (req, res) => {
   }
 });
 
-app.get("/bots/:meetingId/status", async (req, res) => {
+app.get("/bots/:meetingId/status", requireServiceAuth, async (req, res) => {
   try {
     const session = await orchestrator.status(String(req.params.meetingId));
     res.json({ session });
@@ -70,12 +99,17 @@ app.get("/bots/:meetingId/status", async (req, res) => {
 });
 
 app.post("/webhooks/recall", async (req, res) => {
-  if (env.RECALL_WEBHOOK_SECRET) {
+  const webhookSecret = process.env.RECALL_WEBHOOK_SECRET ?? env.RECALL_WEBHOOK_SECRET;
+  const nodeEnv = process.env.NODE_ENV ?? env.NODE_ENV;
+  if (webhookSecret) {
     const rawBody = (req as express.Request & { rawBody?: Buffer }).rawBody ?? JSON.stringify(req.body ?? {});
-    if (!verifyRecallWebhookSignature(rawBody, req.headers, env.RECALL_WEBHOOK_SECRET)) {
+    if (!verifyRecallWebhookSignature(rawBody, req.headers, webhookSecret)) {
       res.status(401).json({ error: "Invalid webhook signature" });
       return;
     }
+  } else if (nodeEnv === "production") {
+    res.status(401).json({ error: "Webhook secret not configured" });
+    return;
   }
   await orchestrator.handleRecallWebhook(req.body);
   res.json({ received: true });

@@ -21,4 +21,6 @@ export const env = {
   AWS_SECRET_ACCESS_KEY: process.env.AWS_SECRET_ACCESS_KEY ?? "test",
   AWS_DEFAULT_REGION: process.env.AWS_DEFAULT_REGION ?? "us-east-1",
   S3_RECORDINGS_BUCKET: process.env.S3_RECORDINGS_BUCKET ?? "nudge-recordings",
+  ADMIN_EMAILS: process.env.ADMIN_EMAILS ?? "",
+  INTERNAL_SERVICE_SECRET: process.env.INTERNAL_SERVICE_SECRET ?? "",
 };

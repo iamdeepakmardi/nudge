@@ -6,7 +6,7 @@ import { ExpressAdapter } from "@bull-board/express";
 import type { Queue } from "bullmq";
 import type { initObservability } from "@nudge/observability";
 import { env } from "./env.js";
-import { authMiddleware } from "./middleware/auth.js";
+import { authMiddleware, requireAdminMiddleware } from "./middleware/auth.js";
 import { createErrorHandler } from "./middleware/error-handler.js";
 import { createRateLimitMiddleware } from "./middleware/rate-limit.js";
 import authRoutes from "../modules/auth/auth.routes.js";
@@ -51,7 +51,7 @@ export function createApp(obs: Observability): {
 
   const bullBoardRouter = express.Router();
   let bullBoardMounted = false;
-  app.use("/admin/queues", authMiddleware, (req, res, next) => {
+  app.use("/admin/queues", authMiddleware, requireAdminMiddleware, (req, res, next) => {
     if (!bullBoardMounted) {
       res.status(503).json({ error: "Bull Board unavailable (Redis offline)" });
       return;

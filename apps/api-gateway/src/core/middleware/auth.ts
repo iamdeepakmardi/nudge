@@ -6,6 +6,7 @@ export interface AuthUser {
   sub: string;
   email: string;
   plan: "free" | "pro" | "team";
+  role?: string;
 }
 
 declare global {
@@ -31,4 +32,25 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction) 
   } catch {
     res.status(401).json({ error: "Invalid or expired token" });
   }
+}
+
+export function requireAdminMiddleware(req: Request, res: Response, next: NextFunction) {
+  const user = req.user;
+  if (!user) {
+    res.status(401).json({ error: "Authentication required" });
+    return;
+  }
+
+  const adminEmails = env.ADMIN_EMAILS.split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  const isAdminRole = user.role === "admin";
+  const isAdminEmail = adminEmails.includes(user.email.toLowerCase());
+
+  if (!isAdminRole && !isAdminEmail) {
+    res.status(403).json({ error: "Admin access required" });
+    return;
+  }
+
+  next();
 }

@@ -13,14 +13,28 @@ export class BotServiceError extends AppError {
 }
 
 export class BotServiceClient {
-  constructor(private readonly baseUrl: string = env.BOT_SERVICE_URL) {}
+  constructor(
+    private readonly baseUrl: string = env.BOT_SERVICE_URL,
+    private readonly serviceSecret: string = env.INTERNAL_SERVICE_SECRET
+  ) {}
+
+  private buildHeaders(includeJson = false): Record<string, string> {
+    const headers: Record<string, string> = {};
+    if (includeJson) {
+      headers["Content-Type"] = "application/json";
+    }
+    if (this.serviceSecret) {
+      headers["x-service-token"] = this.serviceSecret;
+    }
+    return headers;
+  }
 
   async joinMeeting(payload: BotJoinRequest) {
     let res: globalThis.Response;
     try {
       res = await fetch(`${this.baseUrl}/bots/join`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: this.buildHeaders(true),
         body: JSON.stringify(payload),
       });
     } catch {
@@ -38,7 +52,7 @@ export class BotServiceClient {
     try {
       res = await fetch(`${this.baseUrl}/bots/leave`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: this.buildHeaders(true),
         body: JSON.stringify({ meetingId }),
       });
     } catch {
@@ -52,7 +66,9 @@ export class BotServiceClient {
   }
 
   async getStatus(meetingId: string) {
-    const res = await fetch(`${this.baseUrl}/bots/${encodeURIComponent(meetingId)}/status`);
+    const res = await fetch(`${this.baseUrl}/bots/${encodeURIComponent(meetingId)}/status`, {
+      headers: this.buildHeaders(),
+    });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new BotServiceError(res.status, (data as { error?: string }).error ?? "Bot status failed");
