@@ -28,7 +28,8 @@ async def process_meeting(
     try:
         await asyncio.to_thread(persist_to_postgres, meeting_id, analysis, participants)
     except Exception as exc:
-        logger.warning("Failed persisting AI results to Postgres: %s", exc)
+        logger.error("Failed persisting AI results to Postgres for %s: %s", meeting_id, exc)
+        raise
 
     context: Dict[str, Any] = {}
     try:

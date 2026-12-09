@@ -35,8 +35,8 @@ async def nats_subscriber_loop(on_transcript_complete: Any, on_failure: Any) -> 
     while True:
         try:
             nc = await nats.connect(settings.NATS_URL)
-            sub = await nc.subscribe("transcript.complete")
-            logger.info("Connected to NATS and subscribed to transcript.complete")
+            sub = await nc.subscribe("transcript.complete", queue="ai-workers")
+            logger.info("Connected to NATS and subscribed to transcript.complete (queue=ai-workers)")
             async for msg in sub.messages:
                 meeting_id = None
                 try:
@@ -52,5 +52,6 @@ async def nats_subscriber_loop(on_transcript_complete: Any, on_failure: Any) -> 
                     logger.warning("Error processing transcript.complete message: %s", exc)
                     if meeting_id:
                         await on_failure(meeting_id, str(exc), nc=nc)
-        except Exception:
+        except Exception as exc:
+            logger.warning("NATS subscriber loop disconnected (%s); retrying in 3s", exc)
             await asyncio.sleep(3)

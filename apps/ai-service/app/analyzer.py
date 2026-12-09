@@ -1,6 +1,7 @@
 import json
 import re
-from typing import Any, Dict, List
+import time
+from typing import Any, Dict, List, Optional
 from openai import OpenAI
 from prometheus_client import Counter
 from app.config import settings
@@ -72,6 +73,30 @@ def fallback_analyze(transcript: str) -> MeetingAnalysis:
     )
 
 
+def _call_chat_with_retry(**kwargs: Any) -> Any:
+    last_exc: Optional[Exception] = None
+    for attempt in range(3):
+        try:
+            return client.chat.completions.create(**kwargs)
+        except Exception as exc:
+            last_exc = exc
+            if attempt < 2:
+                time.sleep(0.5 * (2 ** attempt))
+                continue
+            raise
+    raise last_exc  # pragma: no cover
+
+
+def _parse_json_object(raw: Optional[str], context: str) -> Dict[str, Any]:
+    try:
+        parsed = json.loads(raw or "{}")
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Malformed JSON from LLM during {context}: {exc}") from exc
+    if not isinstance(parsed, dict):
+        raise ValueError(f"Expected JSON object from LLM during {context}")
+    return parsed
+
+
 def run_llm_analysis(transcript: str) -> MeetingAnalysis:
     if not client:
         return fallback_analyze(transcript)
@@ -80,7 +105,7 @@ def run_llm_analysis(transcript: str) -> MeetingAnalysis:
     chunk_summaries: List[str] = []
 
     for chunk in chunks:
-        resp = client.chat.completions.create(
+        resp = _call_chat_with_retry(
             model=settings.GROQ_MODEL,
             messages=[
                 {"role": "system", "content": "Summarize this meeting transcript segment in 3 concise bullet points."},
@@ -91,7 +116,7 @@ def run_llm_analysis(transcript: str) -> MeetingAnalysis:
         chunk_summaries.append(resp.choices[0].message.content or "")
 
     combined = "\n\n".join(chunk_summaries)
-    final = client.chat.completions.create(
+    final = _call_chat_with_retry(
         model=settings.GROQ_MODEL,
         response_format={"type": "json_object"},
         messages=[
@@ -109,7 +134,7 @@ def run_llm_analysis(transcript: str) -> MeetingAnalysis:
         ],
     )
     _record_token_usage(final, settings.GROQ_MODEL)
-    data = json.loads(final.choices[0].message.content or "{}")
+    data = _parse_json_object(final.choices[0].message.content, "meeting analysis")
     return MeetingAnalysis(**data)
 
 
@@ -157,7 +182,7 @@ def answer_meeting_question(question: str, segments: List[Dict[str, Any]]) -> QA
         f"[{idx}] [{_format_ms(int(s.get('startTimeMs') or 0))}] {s.get('speaker') or 'Speaker'}: {s.get('text') or ''}"
         for idx, s in enumerate(segments)
     ]
-    resp = client.chat.completions.create(
+    resp = _call_chat_with_retry(
         model=settings.GROQ_MODEL,
         response_format={"type": "json_object"},
         messages=[
@@ -176,7 +201,7 @@ def answer_meeting_question(question: str, segments: List[Dict[str, Any]]) -> QA
         ],
     )
     _record_token_usage(resp, settings.GROQ_MODEL)
-    data = json.loads(resp.choices[0].message.content or "{}")
+    data = _parse_json_object(resp.choices[0].message.content, "meeting Q&A")
     answer = str(data.get("answer") or "Unable to answer from the available transcript.")
     raw_indices = data.get("citation_indices") or []
     citations: List[QACitation] = []
