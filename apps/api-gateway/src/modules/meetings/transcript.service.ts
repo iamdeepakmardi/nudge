@@ -109,11 +109,17 @@ export async function renameSpeaker(
     `${env.TRANSCRIPTION_SERVICE_URL}/transcripts/${encodeURIComponent(access.meetingId)}/speakers/rename`,
     {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(env.INTERNAL_SERVICE_SECRET
+          ? { "x-service-token": env.INTERNAL_SERVICE_SECRET }
+          : {}),
+      },
       body: JSON.stringify({ oldSpeaker: input.oldSpeaker, newSpeaker: input.newSpeaker }),
     }
   ).catch(() => {});
 
+  await invalidateMeetingDetailCache(access.meetingId);
   return { updated: true, oldSpeaker: input.oldSpeaker, newSpeaker: input.newSpeaker };
 }
 

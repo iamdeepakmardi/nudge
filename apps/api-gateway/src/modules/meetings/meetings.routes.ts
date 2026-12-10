@@ -8,13 +8,14 @@ import {
   type MeetingQAInput,
   type UpdateMeetingInput,
 } from "./meetings.schema.js";
+import { parseStatusFilter } from "./meetings.repo.js";
 import * as meetingsService from "./meetings.service.js";
 
 const router: ExpressRouter = Router();
 
 router.get("/", async (req, res) => {
   const q = typeof req.query.q === "string" ? req.query.q.trim() : "";
-  const status = typeof req.query.status === "string" ? req.query.status : "all";
+  const status = parseStatusFilter(typeof req.query.status === "string" ? req.query.status : "all");
   const workspaceId =
     typeof req.query.workspaceId === "string" && req.query.workspaceId.trim()
       ? req.query.workspaceId.trim()

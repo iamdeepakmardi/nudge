@@ -1,4 +1,5 @@
 import { prisma, resolveMeetingAccess } from "@nudge/db";
+import { invalidateMeetingDetailCache } from "../../core/cache.js";
 import { AppError } from "../../core/errors.js";
 import { publishNatsEvent } from "../../core/nats.js";
 import type { CreateActionItemInput, UpdateActionItemInput } from "./meetings.schema.js";
@@ -90,6 +91,7 @@ export async function createActionItem(
     });
   }
 
+  await invalidateMeetingDetailCache(access.meetingId);
   return { actionItem };
 }
 
@@ -143,6 +145,7 @@ export async function updateActionItem(
     });
   }
 
+  await invalidateMeetingDetailCache(access.meetingId);
   return { actionItem };
 }
 
@@ -160,5 +163,6 @@ export async function deleteActionItem(userId: string, meetingId: string, itemId
   }
 
   await prisma.actionItem.delete({ where: { id: existing.id } });
+  await invalidateMeetingDetailCache(access.meetingId);
   return { deleted: true, id: existing.id };
 }

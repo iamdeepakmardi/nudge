@@ -44,10 +44,16 @@ export interface CalendarOAuthState {
   codeVerifier?: string | undefined;
 }
 
-/** Signs a short-lived CSRF state token for Google Calendar OAuth2. */
+/** Signs a short-lived CSRF state token for Google Calendar OAuth2, encrypting any PKCE verifier. */
 export function signOAuthState(payload: CalendarOAuthState): string {
+  const { codeVerifier, ...rest } = payload;
   return jwt.sign(
-    { ...payload, purpose: OAUTH_STATE_PURPOSE, nonce: crypto.randomBytes(16).toString("hex") },
+    {
+      ...rest,
+      ...(codeVerifier ? { encVerifier: encryptToken(codeVerifier) } : {}),
+      purpose: OAUTH_STATE_PURPOSE,
+      nonce: crypto.randomBytes(16).toString("hex"),
+    },
     env.JWT_SECRET,
     { expiresIn: "10m" }
   );
@@ -55,9 +61,17 @@ export function signOAuthState(payload: CalendarOAuthState): string {
 
 /** Verifies and decodes a Calendar OAuth2 CSRF state token. */
 export function verifyOAuthState(state: string): CalendarOAuthState {
-  const decoded = jwt.verify(state, env.JWT_SECRET) as CalendarOAuthState & { purpose?: string };
+  const decoded = jwt.verify(state, env.JWT_SECRET) as {
+    sub?: string;
+    encVerifier?: string;
+    codeVerifier?: string;
+    purpose?: string;
+  };
   if (decoded.purpose !== OAUTH_STATE_PURPOSE || !decoded.sub) {
     throw new Error("Invalid OAuth state");
   }
-  return { sub: decoded.sub, codeVerifier: decoded.codeVerifier };
+  const codeVerifier = decoded.encVerifier
+    ? decryptToken(decoded.encVerifier)
+    : decoded.codeVerifier;
+  return { sub: decoded.sub, codeVerifier };
 }

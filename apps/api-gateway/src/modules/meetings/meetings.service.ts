@@ -140,7 +140,12 @@ export async function askMeetingQuestion(
 
   const aiResp = await fetch(`${env.AI_SERVICE_URL}/qa`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(env.INTERNAL_SERVICE_SECRET
+        ? { "x-service-token": env.INTERNAL_SERVICE_SECRET }
+        : {}),
+    },
     body: JSON.stringify({
       meeting_id: access.meetingId,
       question: input.question,

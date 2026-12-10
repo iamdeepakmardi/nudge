@@ -20,11 +20,17 @@ export class TranscriptionServiceError extends AppError {
   }
 }
 
+function serviceAuthHeaders(): Record<string, string> {
+  return env.INTERNAL_SERVICE_SECRET ? { "x-service-token": env.INTERNAL_SERVICE_SECRET } : {};
+}
+
 export async function fetchTranscripts(
   meetingId: string
 ): Promise<{ meetingId: string; segments: TranscriptSegmentDto[] }> {
   try {
-    const resp = await fetch(`${env.TRANSCRIPTION_SERVICE_URL}/transcripts/${meetingId}`);
+    const resp = await fetch(`${env.TRANSCRIPTION_SERVICE_URL}/transcripts/${meetingId}`, {
+      headers: serviceAuthHeaders(),
+    });
     if (!resp.ok) {
       return { meetingId, segments: [] };
     }
@@ -47,7 +53,7 @@ export async function requestTranscription(
         `${env.TRANSCRIPTION_SERVICE_URL}/transcribe/file?meeting_id=${encodeURIComponent(meetingId)}`,
         {
           method: "POST",
-          headers: { "content-type": contentType },
+          headers: { "content-type": contentType, ...serviceAuthHeaders() },
           body: req as unknown as BodyInit,
           duplex: "half",
         } as RequestInit
@@ -74,7 +80,7 @@ export async function requestTranscription(
       );
       transcribeResp = await fetch(
         `${env.TRANSCRIPTION_SERVICE_URL}/transcribe/file?meeting_id=${encodeURIComponent(meetingId)}`,
-        { method: "POST", body: form }
+        { method: "POST", headers: serviceAuthHeaders(), body: form }
       );
     }
   } catch (err) {

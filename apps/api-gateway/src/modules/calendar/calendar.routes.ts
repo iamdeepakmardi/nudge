@@ -1,6 +1,8 @@
 import { Router, type Router as ExpressRouter } from "express";
 import { env } from "../../core/env.js";
 import { authMiddleware } from "../../core/middleware/auth.js";
+import { validateBody } from "../../core/middleware/validate.js";
+import { ExchangeCodeSchema, type ExchangeCodeInput } from "./calendar.schema.js";
 import * as calendarService from "./calendar.service.js";
 
 const router: ExpressRouter = Router();
@@ -31,13 +33,11 @@ router.get("/callback", async (req, res) => {
   res.redirect(redirect.toString());
 });
 
-router.post("/exchange", authMiddleware, async (req, res) => {
-  const body = (req.body ?? {}) as {
-    code?: string;
-    codeVerifier?: string;
-    state?: string;
-  };
-  const result = await calendarService.exchangeOAuthCode(req.user!.sub, body);
+router.post("/exchange", authMiddleware, validateBody(ExchangeCodeSchema), async (req, res) => {
+  const result = await calendarService.exchangeOAuthCode(
+    req.user!.sub,
+    req.body as ExchangeCodeInput
+  );
   res.json(result);
 });
 

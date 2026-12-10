@@ -1,4 +1,5 @@
 import { prisma, resolveMeetingAccess } from "@nudge/db";
+import { invalidateMeetingDetailCache } from "../../core/cache.js";
 import { AppError } from "../../core/errors.js";
 import { storageAdapter } from "../../core/storage.js";
 import type { UploadRecordingInput } from "./meetings.schema.js";
@@ -58,5 +59,6 @@ export async function uploadMeetingRecording(
     select: { id: true, recordingKey: true, recordingUrl: true },
   });
 
+  await invalidateMeetingDetailCache(access.meetingId);
   return { meeting };
 }

@@ -68,7 +68,7 @@ export async function handleOAuthCallback(params: {
 
 export async function exchangeOAuthCode(
   userId: string,
-  params: { code?: string; codeVerifier?: string; state?: string }
+  params: { code?: string | undefined; codeVerifier?: string | undefined; state?: string | undefined }
 ) {
   if (!params.code || !params.state) {
     throw new AppError(400, "Missing authorization code or state");
@@ -115,7 +115,7 @@ export async function disconnectCalendar(userId: string) {
 export async function listUpcomingCalendarEvents(userId: string) {
   const googleToken = await getValidGoogleAccessToken(userId);
   if (!googleToken) {
-    throw new AppError(401, "Google Calendar not connected or token expired");
+    throw new AppError(400, "Google Calendar not connected or token expired");
   }
 
   const now = new Date().toISOString();
@@ -125,7 +125,10 @@ export async function listUpcomingCalendarEvents(userId: string) {
   );
 
   if (!resp.ok) {
-    throw new AppError(resp.status, "Failed to fetch Google Calendar events");
+    if (resp.status === 401 || resp.status === 403) {
+      throw new AppError(400, "Google Calendar authorization expired. Please reconnect.");
+    }
+    throw new AppError(502, "Failed to fetch Google Calendar events");
   }
 
   const data = (await resp.json()) as { items?: GoogleCalendarApiEvent[] };

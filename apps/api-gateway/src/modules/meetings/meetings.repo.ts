@@ -1,8 +1,21 @@
 import { prisma } from "@nudge/db";
+import { AppError } from "../../core/errors.js";
 import type { CreateMeetingInput, UpdateMeetingInput } from "./meetings.schema.js";
 
 const ALLOWED_STATUSES = ["scheduled", "recording", "processing", "completed", "failed"] as const;
 type MeetingStatus = (typeof ALLOWED_STATUSES)[number];
+
+/** Validates the meeting status query filter, throwing 400 on unsupported values. */
+export function parseStatusFilter(rawStatus: string): "all" | MeetingStatus {
+  const normalized = rawStatus.trim();
+  if (!normalized || normalized === "all") {
+    return "all";
+  }
+  if (ALLOWED_STATUSES.includes(normalized as MeetingStatus)) {
+    return normalized as MeetingStatus;
+  }
+  throw new AppError(400, "Invalid meeting status filter");
+}
 
 export async function listMeetingsForUser(params: {
   userId: string;
@@ -131,7 +144,13 @@ export async function searchMeetingsFullText(params: {
         OR to_tsvector('english', coalesce(ts.text, ''))
           @@ plainto_tsquery('english', ${params.q})
       )
-    ORDER BY m.id, m."createdAt" DESC
+    ORDER BY
+      m.id,
+      CASE
+        WHEN to_tsvector('english', coalesce(ts.text, '')) @@ plainto_tsquery('english', ${params.q}) THEN 0
+        ELSE 1
+      END,
+      ts."startTimeMs" ASC
     LIMIT 50
   `;
 }

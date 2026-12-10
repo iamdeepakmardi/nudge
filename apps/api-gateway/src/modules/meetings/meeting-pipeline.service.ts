@@ -1,5 +1,6 @@
 import type { Request } from "express";
 import { prisma } from "@nudge/db";
+import { invalidateMeetingDetailCache } from "../../core/cache.js";
 import { isNatsConnected, publishNatsEvent } from "../../core/nats.js";
 import { markMeetingFailed, runAiAnalysisAndPersist } from "./ai-analysis.service.js";
 import { enqueueMeetingAnalysis } from "./meeting.queue.js";
@@ -19,6 +20,7 @@ export async function startMeetingTranscription(
     where: { id: meeting.id },
     data: { status: "processing", startedAt: meeting.startedAt ?? new Date() },
   });
+  await invalidateMeetingDetailCache(meeting.id);
 
   await publishNatsEvent("meeting.started", {
     meetingId: meeting.id,
