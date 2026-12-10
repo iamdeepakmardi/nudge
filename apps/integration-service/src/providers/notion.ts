@@ -1,6 +1,18 @@
 import { env } from "../config/env.js";
 import type { AiCompletePayload } from "../types.js";
 
+function toNotionRichText(text: string): Array<{ type: "text"; text: { content: string } }> {
+  const MAX_LEN = 2000;
+  if (text.length <= MAX_LEN) {
+    return [{ type: "text", text: { content: text } }];
+  }
+  const chunks: Array<{ type: "text"; text: { content: string } }> = [];
+  for (let i = 0; i < text.length; i += MAX_LEN) {
+    chunks.push({ type: "text", text: { content: text.slice(i, i + MAX_LEN) } });
+  }
+  return chunks;
+}
+
 export async function pushToNotion(payload: AiCompletePayload): Promise<boolean> {
   const apiKey = payload.notionApiKey ?? env.NOTION_API_KEY;
   const databaseId = payload.notionDatabaseId ?? env.NOTION_DATABASE_ID;
@@ -18,7 +30,7 @@ export async function pushToNotion(payload: AiCompletePayload): Promise<boolean>
       object: "block",
       type: "paragraph",
       paragraph: {
-        rich_text: [{ type: "text", text: { content: payload.summary ?? "Summary ready in Nudge." } }],
+        rich_text: toNotionRichText(payload.summary ?? "Summary ready in Nudge."),
       },
     },
   ];

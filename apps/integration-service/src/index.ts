@@ -13,26 +13,32 @@ const obs = initObservability({ serviceName: "integration-service" });
 const logger = obs.logger;
 
 async function start() {
-  try {
-    const nc = await connect({ servers: env.NATS_URL });
-    const sc = StringCodec();
-    logger.info({ natsUrl: env.NATS_URL }, "connected to NATS");
+  while (true) {
+    let nc: Awaited<ReturnType<typeof connect>> | null = null;
+    try {
+      nc = await connect({ servers: env.NATS_URL });
+      const sc = StringCodec();
+      logger.info({ natsUrl: env.NATS_URL }, "connected to NATS");
 
-    const sub = nc.subscribe("ai.complete");
-    for await (const msg of sub) {
-      try {
-        const payload = JSON.parse(sc.decode(msg.data)) as AiCompletePayload;
-        const results = await handleAiComplete(payload);
-        obs.recordEvent("ai.complete", "ok");
-        logger.info({ meetingId: payload.meetingId, ...results }, "fanned out integrations");
-      } catch (err) {
-        obs.recordEvent("ai.complete", "error");
-        obs.captureError(err, { subject: "ai.complete" });
+      const sub = nc.subscribe("ai.complete", { queue: "integration-workers" });
+      for await (const msg of sub) {
+        try {
+          const payload = JSON.parse(sc.decode(msg.data)) as AiCompletePayload;
+          const results = await handleAiComplete(payload);
+          obs.recordEvent("ai.complete", "ok");
+          logger.info({ meetingId: payload.meetingId, ...results }, "fanned out integrations");
+        } catch (err) {
+          obs.recordEvent("ai.complete", "error");
+          obs.captureError(err, { subject: "ai.complete" });
+        }
       }
+    } catch (err) {
+      obs.captureError(err, { stage: "nats_connect" });
+      logger.warn({ err }, "NATS not reachable yet — retrying in 3s");
+    } finally {
+      await nc?.close().catch(() => {});
     }
-  } catch (err) {
-    obs.captureError(err, { stage: "nats_connect" });
-    logger.warn({ err }, "NATS not reachable yet — integration-service idle");
+    await new Promise((resolve) => setTimeout(resolve, 3000));
   }
 }
 

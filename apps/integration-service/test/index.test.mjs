@@ -113,3 +113,51 @@ test("pushToHubSpot wires hubspotDealId into associations", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test("handleAiComplete does not leak global env Slack/Notion when workspace has no integration", async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => {
+    called = true;
+    return new Response("ok", { status: 200 });
+  };
+
+  try {
+    const result = await handleAiComplete(
+      { meetingId: "m-tenant", summary: "Confidential" },
+      async () => ({ title: "Private Meeting" })
+    );
+    assert.deepEqual(result, { slack: false, notion: false, hubspot: false });
+    assert.equal(called, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("pushToNotion chunks summary exceeding 2000 characters", async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedBody = null;
+  globalThis.fetch = async (_url, init) => {
+    capturedBody = JSON.parse(String(init?.body ?? "{}"));
+    return new Response(JSON.stringify({ id: "page_long" }), { status: 200 });
+  };
+
+  try {
+    const longSummary = "A".repeat(4500);
+    const ok = await pushToNotion({
+      meetingId: "m-long",
+      title: "Long Sync",
+      summary: longSummary,
+      notionApiKey: "secret_key",
+      notionDatabaseId: "db_1",
+    });
+    assert.equal(ok, true);
+    const paragraph = capturedBody.children.find((b) => b.type === "paragraph");
+    assert.ok(paragraph.paragraph.rich_text.length >= 3);
+    for (const rt of paragraph.paragraph.rich_text) {
+      assert.ok(rt.text.content.length <= 2000);
+    }
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

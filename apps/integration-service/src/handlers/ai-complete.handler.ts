@@ -15,8 +15,12 @@ export async function handleAiComplete(
     ...(resolvedTitle !== undefined ? { title: resolvedTitle } : {}),
   };
 
-  const shouldPushSlack = workspaceConfig?.slack ? workspaceConfig.slack.enabled : true;
-  const shouldPushNotion = workspaceConfig?.notion ? workspaceConfig.notion.enabled : true;
+  const shouldPushSlack = workspaceConfig?.slack
+    ? workspaceConfig.slack.enabled
+    : Boolean(enrichedPayload.slackWebhookUrl?.startsWith("https://"));
+  const shouldPushNotion = workspaceConfig?.notion
+    ? workspaceConfig.notion.enabled
+    : Boolean(enrichedPayload.notionApiKey && enrichedPayload.notionDatabaseId);
   const shouldPushHubspot = workspaceConfig?.hubspot ? workspaceConfig.hubspot.enabled : false;
 
   const resolvedSlackUrl = workspaceConfig?.slack?.webhookUrl ?? enrichedPayload.slackWebhookUrl;

@@ -43,6 +43,7 @@ export async function pushToHubSpot(payload: AiCompletePayload): Promise<boolean
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15_000),
   });
 
   return res.ok;
