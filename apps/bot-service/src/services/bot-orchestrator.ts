@@ -78,7 +78,12 @@ export class BotOrchestrator {
       });
       const resp = await fetch(`${env.TRANSCRIPTION_SERVICE_URL}/transcribe/url`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(env.INTERNAL_SERVICE_SECRET
+            ? { "x-service-token": env.INTERNAL_SERVICE_SECRET }
+            : {}),
+        },
         body: JSON.stringify({
           meetingId,
           recordingUrl,
@@ -104,6 +109,12 @@ export class BotOrchestrator {
         { err, meetingId },
         "failed calling transcription-service for Recall recording"
       );
+      await this.repo
+        .updateMeetingBotState(meetingId, {
+          botStatus: "completed",
+          status: "failed",
+        })
+        .catch(() => {});
     }
   }
 
@@ -145,6 +156,17 @@ export class BotOrchestrator {
     const current = await this.repo.getMeetingBotState(meetingId);
     if (!current || !current.botId) {
       throw new Error("No active bot session for meeting");
+    }
+
+    if (current.botStatus === "completed" || current.botStatus === "failed") {
+      return {
+        botId: current.botId,
+        meetingId,
+        meetingUrl: current.meetingUrl,
+        status: current.botStatus,
+        provider: this.provider.name,
+        ...(current.recordingUrl ? { recordingUrl: current.recordingUrl } : {}),
+      };
     }
 
     const session = await this.provider.leaveMeeting(current.botId, meetingId);
@@ -219,6 +241,7 @@ export class BotOrchestrator {
     if (!botId || !meetingId) return;
 
     const nextStatus = mapRecallWebhookStatus(event);
+    if (!nextStatus) return;
     let recordingUrl = extractRecallRecordingUrl(event);
     let speakerTimelineUrl: string | undefined;
     let participantsUrl: string | undefined;

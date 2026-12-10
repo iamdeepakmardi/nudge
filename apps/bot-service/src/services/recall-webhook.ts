@@ -25,10 +25,10 @@ const RECALL_STATUS_MAP: Record<string, BotStatus> = {
   fatal: "failed",
 };
 
-export function mapRecallWebhookStatus(event: RecallWebhookEvent): BotStatus {
+export function mapRecallWebhookStatus(event: RecallWebhookEvent): BotStatus | undefined {
   const eventSuffix = event.event?.startsWith("bot.") ? event.event.slice(4) : "";
   const code = event.data?.data?.code ?? eventSuffix;
-  return RECALL_STATUS_MAP[code] ?? "in_call";
+  return RECALL_STATUS_MAP[code];
 }
 
 export function extractRecallRecordingUrl(event: RecallWebhookEvent): string | undefined {
