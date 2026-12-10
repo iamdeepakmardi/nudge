@@ -216,6 +216,39 @@ export const NATSEventSchema = z.discriminatedUnion("type", [
       expiresAt: z.iso.datetime(),
     }),
   }),
+  z.object({
+    type: z.literal("auth.email_verification"),
+    payload: z.object({
+      userId: z.uuid(),
+      email: z.email(),
+      verificationToken: z.string(),
+      expiresAt: z.iso.datetime(),
+    }),
+  }),
+  z.object({
+    type: z.literal("workspace.invite"),
+    payload: z.object({
+      workspaceId: z.uuid(),
+      workspaceName: z.string(),
+      email: z.email(),
+      role: WorkspaceRoleSchema,
+      inviterName: z.string(),
+      inviteToken: z.string(),
+      expiresAt: z.iso.datetime(),
+    }),
+  }),
+  z.object({
+    type: z.literal("action_item.assigned"),
+    payload: z.object({
+      actionItemId: z.uuid(),
+      meetingId: z.uuid(),
+      meetingTitle: z.string(),
+      task: z.string(),
+      assigneeEmail: z.email(),
+      assigneeName: z.string(),
+      assignedBy: z.string(),
+    }),
+  }),
 ]);
 
 export type Plan = z.infer<typeof PlanSchema>;
