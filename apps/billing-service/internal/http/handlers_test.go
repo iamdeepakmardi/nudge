@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/nudge/billing-service/internal/config"
+	"github.com/nudge/billing-service/internal/db"
 )
 
 func TestHealthAndMetrics(t *testing.T) {
@@ -97,5 +98,25 @@ func TestDodoWebhookRejectsInvalidSignature(t *testing.T) {
 	router.ServeHTTP(mRec, mReq)
 	if !strings.Contains(mRec.Body.String(), "billing_webhooks_failed_total 1") {
 		t.Fatalf("expected billing_webhooks_failed_total 1 in /metrics, got:\n%s", mRec.Body.String())
+	}
+}
+
+func TestInternalServiceAuthRejectsMissingToken(t *testing.T) {
+	h := NewHandler(config.Config{InternalServiceSecret: "top-secret"}, db.NewStore(nil))
+	router := h.Routes()
+
+	req := httptest.NewRequest(http.MethodGet, "/billing/u1", nil)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, req)
+	if rec.Code != http.StatusUnauthorized {
+		t.Fatalf("GET /billing/u1 without token status = %d, want 401", rec.Code)
+	}
+
+	req2 := httptest.NewRequest(http.MethodGet, "/billing/u1", nil)
+	req2.Header.Set("x-service-token", "top-secret")
+	rec2 := httptest.NewRecorder()
+	router.ServeHTTP(rec2, req2)
+	if rec2.Code != http.StatusOK {
+		t.Fatalf("GET /billing/u1 with valid token status = %d, want 200", rec2.Code)
 	}
 }

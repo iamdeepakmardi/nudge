@@ -59,12 +59,15 @@ func (s *Store) GetUsage(userID string) (*UsageSummary, error) {
 
 	var meetingsCount int
 	var totalSeconds float64
-	_ = s.db.QueryRow(`
+	if err := s.db.QueryRow(`
 		SELECT COUNT(*), COALESCE(SUM(EXTRACT(EPOCH FROM (COALESCE(m."endedAt", m."startedAt") - m."startedAt"))), 0)
 		FROM "Meeting" m
 		JOIN "Workspace" w ON w."id" = m."workspaceId"
 		WHERE w."ownerId" = $1
-	`, userID).Scan(&meetingsCount, &totalSeconds)
+		  AND COALESCE(m."startedAt", m."createdAt") >= date_trunc('month', NOW())
+	`, userID).Scan(&meetingsCount, &totalSeconds); err != nil {
+		return nil, err
+	}
 
 	meetingsLimit := 5
 	minutesLimit := 120.0

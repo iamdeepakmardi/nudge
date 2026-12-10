@@ -34,10 +34,19 @@ func (s *Store) GetBilling(userID string) (*BillingSummary, error) {
 
 	var sub Subscription
 	err = s.db.QueryRow(`
-		SELECT "id", "userId", "dodoCustomerId", "plan"::text, "status", "updatedAt"
+		SELECT "id", "userId", "dodoCustomerId", "plan"::text, "status", "cancelAtPeriodEnd", "currentPeriodEnd", "updatedAt"
 		FROM "Subscription"
 		WHERE "userId" = $1
-	`, userID).Scan(&sub.ID, &sub.UserID, &sub.DodoCustomerID, &sub.Plan, &sub.Status, &sub.UpdatedAt)
+	`, userID).Scan(
+		&sub.ID,
+		&sub.UserID,
+		&sub.DodoCustomerID,
+		&sub.Plan,
+		&sub.Status,
+		&sub.CancelAtPeriodEnd,
+		&sub.CurrentPeriodEnd,
+		&sub.UpdatedAt,
+	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return &BillingSummary{Plan: plan, Subscription: nil}, nil
 	}

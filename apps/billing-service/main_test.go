@@ -6,9 +6,11 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/nudge/billing-service/internal/config"
 	"github.com/nudge/billing-service/internal/db"
@@ -20,7 +22,7 @@ import (
 func TestVerifySignature(t *testing.T) {
 	secret := "whsec_" + base64.StdEncoding.EncodeToString([]byte("super-secret-key"))
 	webhookID := "msg_123"
-	timestamp := "1700000000"
+	timestamp := fmt.Sprintf("%d", time.Now().Unix())
 	body := []byte(`{"type":"subscription.active","data":{"customer_id":"cus_1","plan":"pro"}}`)
 
 	key := []byte("super-secret-key")

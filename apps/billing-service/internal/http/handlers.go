@@ -1,12 +1,14 @@
 package httpapi
 
 import (
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"sync/atomic"
 
 	"github.com/nudge/billing-service/internal/config"
@@ -26,16 +28,29 @@ func NewHandler(cfg config.Config, store *db.Store) *Handler {
 	return &Handler{cfg: cfg, store: store}
 }
 
+func (h *Handler) requireServiceAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if h.cfg.InternalServiceSecret != "" {
+			token := r.Header.Get("x-service-token")
+			if subtle.ConstantTimeCompare([]byte(token), []byte(h.cfg.InternalServiceSecret)) != 1 {
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+				return
+			}
+		}
+		next(w, r)
+	}
+}
+
 func (h *Handler) Routes() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", h.health)
 	mux.HandleFunc("GET /metrics", h.metrics)
-	mux.HandleFunc("GET /billing/{userId}", h.getBilling)
-	mux.HandleFunc("POST /checkout", h.checkout)
-	mux.HandleFunc("POST /portal", h.portal)
-	mux.HandleFunc("POST /cancel", h.cancel)
-	mux.HandleFunc("GET /invoices/{userId}", h.getInvoices)
-	mux.HandleFunc("GET /usage/{userId}", h.getUsage)
+	mux.HandleFunc("GET /billing/{userId}", h.requireServiceAuth(h.getBilling))
+	mux.HandleFunc("POST /checkout", h.requireServiceAuth(h.checkout))
+	mux.HandleFunc("POST /portal", h.requireServiceAuth(h.portal))
+	mux.HandleFunc("POST /cancel", h.requireServiceAuth(h.cancel))
+	mux.HandleFunc("GET /invoices/{userId}", h.requireServiceAuth(h.getInvoices))
+	mux.HandleFunc("GET /usage/{userId}", h.requireServiceAuth(h.getUsage))
 	mux.HandleFunc("POST /webhooks/dodo", h.dodoWebhook)
 	return mux
 }
@@ -102,7 +117,12 @@ func (h *Handler) checkout(w http.ResponseWriter, r *http.Request) {
 
 	if h.cfg.DodoCheckoutURL != "" && req.Plan != plans.Free {
 		writeJSON(w, http.StatusOK, map[string]string{
-			"checkoutUrl": fmt.Sprintf("%s?plan=%s&userId=%s", h.cfg.DodoCheckoutURL, req.Plan, req.UserID),
+			"checkoutUrl": fmt.Sprintf(
+				"%s?plan=%s&userId=%s",
+				h.cfg.DodoCheckoutURL,
+				url.QueryEscape(req.Plan),
+				url.QueryEscape(req.UserID),
+			),
 		})
 		return
 	}
@@ -145,7 +165,7 @@ func (h *Handler) portal(w http.ResponseWriter, r *http.Request) {
 
 	portalURL := ""
 	if h.cfg.DodoCheckoutURL != "" {
-		portalURL = fmt.Sprintf("%s?portal=1&userId=%s", h.cfg.DodoCheckoutURL, req.UserID)
+		portalURL = fmt.Sprintf("%s?portal=1&userId=%s", h.cfg.DodoCheckoutURL, url.QueryEscape(req.UserID))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"portalUrl": portalURL,
@@ -209,6 +229,7 @@ func (h *Handler) getUsage(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) dodoWebhook(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	body, err := io.ReadAll(r.Body)
 	if err != nil {
 		atomic.AddUint64(&h.webhooksFailed, 1)
@@ -233,15 +254,15 @@ func (h *Handler) dodoWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if dup, _ := h.store.RecordWebhookEvent(webhookID); dup {
-		writeJSON(w, http.StatusOK, map[string]string{"status": "duplicate_ignored"})
-		return
-	}
-
-	if err := h.store.ApplyWebhookUpdate(event); err != nil {
+	dup, err := h.store.ProcessWebhookEvent(webhookID, event)
+	if err != nil {
 		atomic.AddUint64(&h.webhooksFailed, 1)
 		log.Printf("failed updating subscription in postgres: %v", err)
 		http.Error(w, "database error", http.StatusInternalServerError)
+		return
+	}
+	if dup {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "duplicate_ignored"})
 		return
 	}
 

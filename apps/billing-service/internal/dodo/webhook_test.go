@@ -4,7 +4,9 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"testing"
+	"time"
 )
 
 func signTestPayload(body []byte, webhookID, timestamp, secret string) string {
@@ -18,7 +20,7 @@ func signTestPayload(body []byte, webhookID, timestamp, secret string) string {
 func TestVerifySignature(t *testing.T) {
 	body := []byte(`{"type":"subscription.active"}`)
 	webhookID := "msg_123"
-	timestamp := "1700000000"
+	timestamp := fmt.Sprintf("%d", time.Now().Unix())
 	rawSecret := "supersecretkey123"
 	whsecSecret := "whsec_" + base64.StdEncoding.EncodeToString([]byte(rawSecret))
 	validSig := signTestPayload(body, webhookID, timestamp, rawSecret)
@@ -49,5 +51,18 @@ func TestVerifySignature(t *testing.T) {
 	}
 	if VerifySignature(body, webhookID, timestamp, validSig, "") {
 		t.Fatal("expected empty secret to fail")
+	}
+
+	// Stale timestamp (> 5 minutes old) should be rejected to prevent replay
+	staleTs := fmt.Sprintf("%d", time.Now().Add(-10*time.Minute).Unix())
+	staleSig := signTestPayload(body, webhookID, staleTs, rawSecret)
+	if VerifySignature(body, webhookID, staleTs, staleSig, whsecSecret) {
+		t.Fatal("expected stale timestamp to fail")
+	}
+
+	// Non-v1 signature prefix should be rejected
+	v2Sig := "v2," + validSig[3:]
+	if VerifySignature(body, webhookID, timestamp, v2Sig, whsecSecret) {
+		t.Fatal("expected non-v1 signature prefix to fail")
 	}
 }

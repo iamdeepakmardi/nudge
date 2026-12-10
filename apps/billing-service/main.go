@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"log"
 	"net/http"
+	"time"
 
 	_ "github.com/lib/pq"
 	"github.com/nudge/billing-service/internal/config"
@@ -26,6 +27,14 @@ func main() {
 	store := db.NewStore(sqlDB)
 	handler := httpapi.NewHandler(cfg, store)
 
+	srv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           handler.Routes(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 	log.Printf("Billing Service listening on http://localhost:%s", cfg.Port)
-	log.Fatal(http.ListenAndServe(":"+cfg.Port, handler.Routes()))
+	log.Fatal(srv.ListenAndServe())
 }
