@@ -42,9 +42,17 @@ const server = http.createServer((req, res) => {
 const wss = new WebSocketServer({ server });
 
 wss.on("connection", async (ws, req) => {
+  alive.set(ws, true);
+  ws.on("pong", () => alive.set(ws, true));
+  ws.on("error", (err) => {
+    logger.warn({ err }, "websocket client error");
+  });
+
   const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
   const meetingId = url.searchParams.get("meetingId");
-  const token = url.searchParams.get("token");
+  const authHeader = req.headers.authorization;
+  const headerToken = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
+  const token = headerToken ?? url.searchParams.get("token");
 
   if (!meetingId || !token) {
     ws.close(1008, "Missing meetingId or token");
@@ -79,9 +87,6 @@ wss.on("connection", async (ws, req) => {
   if (ws.readyState !== WebSocket.OPEN) {
     return;
   }
-
-  alive.set(ws, true);
-  ws.on("pong", () => alive.set(ws, true));
 
   if (!rooms.has(meetingId)) rooms.set(meetingId, new Set());
   rooms.get(meetingId)!.add(ws);
@@ -124,6 +129,9 @@ function broadcastSegment(segment: TranscriptSegment) {
     if (!segment.isFinal && ws.bufferedAmount > MAX_BUFFERED_BYTES) {
       continue;
     }
+    if (ws.bufferedAmount > 4 * 1024 * 1024) {
+      continue;
+    }
 
     ws.send(payload);
   }
@@ -137,8 +145,9 @@ async function startNatsSubscriber() {
   let backoffMs = NATS_MIN_RECONNECT_MS;
 
   while (true) {
+    let nc: Awaited<ReturnType<typeof connect>> | null = null;
     try {
-      const nc = await connect({ servers: NATS_URL, maxReconnectAttempts: -1 });
+      nc = await connect({ servers: NATS_URL, maxReconnectAttempts: -1 });
       const sc = StringCodec();
       backoffMs = NATS_MIN_RECONNECT_MS;
       logger.info({ NATS_URL }, "connected to NATS");
@@ -161,7 +170,9 @@ async function startNatsSubscriber() {
               if (!room) continue;
               const payload = JSON.stringify({ type: eventType, payload: data });
               for (const ws of room) {
-                if (ws.readyState === WebSocket.OPEN) ws.send(payload);
+                if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount <= 4 * 1024 * 1024) {
+                  ws.send(payload);
+                }
               }
             } catch {
               // ignore malformed events
