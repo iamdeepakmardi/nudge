@@ -112,11 +112,16 @@ async def handle_ws_transcribe_live(websocket: WebSocket, meeting_id: str) -> No
                             await dg_ws.send(chunk)
                         elif "text" in msg and msg["text"] == "STOP":
                             await dg_ws.send(json.dumps({"type": "CloseStream"}))
+                            try:
+                                await asyncio.wait_for(reader_task, timeout=2.0)
+                            except (asyncio.TimeoutError, asyncio.CancelledError):
+                                pass
                             break
                 except WebSocketDisconnect:
                     pass
                 finally:
-                    reader_task.cancel()
+                    if not reader_task.done():
+                        reader_task.cancel()
         except Exception as exc:
             capture_backend_error("deepgram_ws", exc, meetingId=meeting_id)
 

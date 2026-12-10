@@ -1,8 +1,12 @@
 import asyncio
+import hmac
+import ipaddress
+import os
 import time
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
-from fastapi import FastAPI, File, HTTPException, Query, Request, Response, UploadFile, WebSocket
+from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, Response, UploadFile, WebSocket
 import httpx
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel
@@ -26,6 +30,35 @@ from providers import infer_media_ext as _infer_media_ext, transcribe_audio_byte
 from ws_live import handle_ws_transcribe_live
 
 app = FastAPI(title="Nudge Transcription Service")
+
+
+def verify_service_token(x_service_token: Optional[str] = Header(default=None)) -> None:
+    secret = os.getenv("INTERNAL_SERVICE_SECRET", "")
+    if not secret:
+        return
+    if not x_service_token or not hmac.compare_digest(x_service_token, secret):
+        raise HTTPException(status_code=401, detail="Unauthorized internal request")
+
+
+def validate_external_url(raw_url: str) -> str:
+    parsed = urlparse(raw_url.strip())
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise HTTPException(status_code=400, detail="External URL must use HTTPS")
+    host = parsed.hostname.lower().strip("[]")
+    if (
+        host == "localhost"
+        or host.endswith(".localhost")
+        or host.endswith(".local")
+        or host.endswith(".internal")
+    ):
+        raise HTTPException(status_code=400, detail="External URL cannot target internal hosts")
+    try:
+        ip = ipaddress.ip_address(host)
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_unspecified:
+            raise HTTPException(status_code=400, detail="External URL cannot target private IPs")
+    except ValueError:
+        pass
+    return raw_url.strip()
 
 
 @app.middleware("http")
@@ -85,7 +118,7 @@ async def metrics():
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
-@app.get("/transcripts/{meeting_id}")
+@app.get("/transcripts/{meeting_id}", dependencies=[Depends(verify_service_token)])
 async def get_transcripts(meeting_id: str):
     try:
         cursor = db.transcripts.find({"meetingId": meeting_id}, {"_id": 0}).sort("startTimeMs", 1)
@@ -96,7 +129,7 @@ async def get_transcripts(meeting_id: str):
         return {"meetingId": meeting_id, "segments": [], "error": "mongo_unavailable"}
 
 
-@app.post("/transcripts/{meeting_id}")
+@app.post("/transcripts/{meeting_id}", dependencies=[Depends(verify_service_token)])
 async def save_transcripts(meeting_id: str, req: SeedSegmentsRequest):
     segments = [{**seg, "meetingId": meeting_id} for seg in req.segments]
     try:
@@ -112,7 +145,7 @@ async def save_transcripts(meeting_id: str, req: SeedSegmentsRequest):
     return {"meetingId": meeting_id, "segmentsCount": len(segments)}
 
 
-@app.patch("/transcripts/{meeting_id}/segments/{segment_id}")
+@app.patch("/transcripts/{meeting_id}/segments/{segment_id}", dependencies=[Depends(verify_service_token)])
 async def update_segment(meeting_id: str, segment_id: str, req: UpdateSegmentRequest):
     updates: Dict[str, Any] = {}
     if req.text is not None:
@@ -140,7 +173,7 @@ async def update_segment(meeting_id: str, segment_id: str, req: UpdateSegmentReq
     return {"updated": True, "segmentId": segment_id}
 
 
-@app.post("/transcripts/{meeting_id}/speakers/rename")
+@app.post("/transcripts/{meeting_id}/speakers/rename", dependencies=[Depends(verify_service_token)])
 async def rename_speaker(meeting_id: str, req: RenameSpeakerRequest):
     try:
         await db.transcripts.update_many(
@@ -161,7 +194,7 @@ async def rename_speaker(meeting_id: str, req: RenameSpeakerRequest):
     return {"updated": True, "oldSpeaker": req.oldSpeaker, "newSpeaker": req.newSpeaker}
 
 
-@app.post("/transcribe/file")
+@app.post("/transcribe/file", dependencies=[Depends(verify_service_token)])
 async def transcribe_file(
     meeting_id: str = Query(...),
     file: UploadFile = File(...),
@@ -192,7 +225,7 @@ async def transcribe_file(
     )
 
 
-@app.post("/transcribe/url")
+@app.post("/transcribe/url", dependencies=[Depends(verify_service_token)])
 async def transcribe_url(req: TranscribeUrlRequest):
     if not dg_client and not has_real_groq:
         raise HTTPException(
@@ -200,10 +233,16 @@ async def transcribe_url(req: TranscribeUrlRequest):
             detail="Neither DEEPGRAM_API_KEY nor GROQ_API_KEY is configured for transcription.",
         )
 
+    recording_url = validate_external_url(req.recordingUrl)
+    speaker_timeline_url = (
+        validate_external_url(req.speakerTimelineUrl) if req.speakerTimelineUrl else None
+    )
+    participants_url = validate_external_url(req.participantsUrl) if req.participantsUrl else None
+
     speaker_timeline: List[Dict[str, Any]] = []
     participants: List[Dict[str, Any]] = []
-    async with httpx.AsyncClient(timeout=120.0, follow_redirects=True) as client:
-        resp = await client.get(req.recordingUrl)
+    async with httpx.AsyncClient(timeout=120.0, follow_redirects=False) as client:
+        resp = await client.get(recording_url)
         if resp.status_code >= 400:
             raise HTTPException(
                 status_code=502,
@@ -212,9 +251,9 @@ async def transcribe_url(req: TranscribeUrlRequest):
         audio_bytes = resp.content
         content_type = resp.headers.get("content-type", "video/mp4").split(";", 1)[0].strip()
 
-        if req.speakerTimelineUrl:
+        if speaker_timeline_url:
             try:
-                tl_resp = await client.get(req.speakerTimelineUrl)
+                tl_resp = await client.get(speaker_timeline_url)
                 if tl_resp.status_code < 400:
                     data = tl_resp.json()
                     if isinstance(data, list):
@@ -222,9 +261,9 @@ async def transcribe_url(req: TranscribeUrlRequest):
             except Exception as exc:
                 logger.warning("Failed fetching Recall speaker_timeline: %s", exc)
 
-        if req.participantsUrl:
+        if participants_url:
             try:
-                p_resp = await client.get(req.participantsUrl)
+                p_resp = await client.get(participants_url)
                 if p_resp.status_code < 400:
                     data = p_resp.json()
                     if isinstance(data, list):
