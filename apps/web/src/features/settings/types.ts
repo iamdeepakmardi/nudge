@@ -17,6 +17,7 @@ export interface InvoiceItem {
   currency: string;
   status: string;
   description?: string | null;
+  invoiceUrl?: string | null;
   createdAt: string;
 }
 

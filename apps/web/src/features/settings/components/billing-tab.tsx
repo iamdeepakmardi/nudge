@@ -173,9 +173,21 @@ export function BillingSettingsTab({
                 <span className="font-medium text-stone-800">
                   {inv.description ?? "Subscription"}
                 </span>
-                <span className="text-stone-500">
-                  ${(inv.amountCents / 100).toFixed(2)} {inv.currency} ·{" "}
-                  <span className="text-emerald-700 font-medium capitalize">{inv.status}</span>
+                <span className="text-stone-500 flex items-center gap-2">
+                  <span>
+                    ${(inv.amountCents / 100).toFixed(2)} {inv.currency} ·{" "}
+                    <span className="text-emerald-700 font-medium capitalize">{inv.status}</span>
+                  </span>
+                  {inv.invoiceUrl && (
+                    <a
+                      href={inv.invoiceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-orange-600 hover:underline font-medium"
+                    >
+                      Receipt
+                    </a>
+                  )}
                 </span>
               </div>
             ))}

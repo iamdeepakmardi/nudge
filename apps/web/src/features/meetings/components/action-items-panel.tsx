@@ -158,7 +158,7 @@ export function ActionItemsPanel({
               onChange={(e) => {
                 setNewAssigneeId(e.target.value);
                 const person = workspacePeople.find((p) => p.id === e.target.value);
-                if (person) setNewOwner(person.name);
+                setNewOwner(person ? person.name : "Unassigned");
               }}
               className="px-3 py-2 bg-white border border-stone-200 rounded-lg text-sm text-stone-900 focus:outline-none focus:border-orange-500"
             >
@@ -246,7 +246,7 @@ export function ActionItemsPanel({
                       onChange={(e) => {
                         setEditItemAssigneeId(e.target.value);
                         const person = workspacePeople.find((p) => p.id === e.target.value);
-                        if (person) setEditItemOwner(person.name);
+                        setEditItemOwner(person ? person.name : "Unassigned");
                       }}
                       className="px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg text-xs text-stone-900"
                     >

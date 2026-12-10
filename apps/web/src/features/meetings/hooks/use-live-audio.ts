@@ -116,6 +116,23 @@ export function useLiveAudioCapture(
       );
       wsRef.current = ws;
 
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : "audio/webm";
+      mimeTypeRef.current = mimeType;
+      chunksRef.current = [];
+      const recorder = new MediaRecorder(stream, { mimeType });
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (event) => {
+        if (event.data.size > 0) {
+          chunksRef.current.push(event.data);
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(event.data);
+          }
+        }
+      };
+
       ws.onmessage = (evt) => {
         try {
           const msg = JSON.parse(evt.data) as { type?: string; payload?: TranscriptSegment };
@@ -129,30 +146,15 @@ export function useLiveAudioCapture(
 
       ws.onopen = () => {
         wsOpenedRef.current = true;
-        const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
-          ? "audio/webm;codecs=opus"
-          : "audio/webm";
-        mimeTypeRef.current = mimeType;
-        chunksRef.current = [];
-        const recorder = new MediaRecorder(stream, { mimeType });
-        mediaRecorderRef.current = recorder;
-
-        recorder.ondataavailable = (event) => {
-          if (event.data.size > 0) {
-            chunksRef.current.push(event.data);
-            if (ws.readyState === WebSocket.OPEN) {
-              ws.send(event.data);
-            }
-          }
-        };
-
-        recorder.start(500);
-        setRecording(true);
-        setElapsedSec(0);
-        timerRef.current = setInterval(() => setElapsedSec((s) => s + 1), 1000);
       };
 
+      recorder.start(500);
+      setRecording(true);
+      setElapsedSec(0);
+      timerRef.current = setInterval(() => setElapsedSec((s) => s + 1), 1000);
+
       ws.onerror = () => {
+        wsOpenedRef.current = false;
         setMicError("Live transcription WebSocket connection failed.");
         stopCapture();
       };

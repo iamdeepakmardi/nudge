@@ -126,8 +126,9 @@ export function WorkspaceIntegrationCard({
               : "bg-stone-50 border-stone-200 text-stone-600"
           }`}
         >
-          {feedback?.type === "error" ? (
-            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          {feedback?.type === "error" ||
+          (!feedback && record?.lastTestStatus?.startsWith("error:")) ? (
+            <AlertCircle className="h-3.5 w-3.5 shrink-0 text-red-600" />
           ) : (
             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
           )}
