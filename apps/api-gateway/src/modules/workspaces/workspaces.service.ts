@@ -3,6 +3,7 @@ import { prisma, resolveWorkspaceAccess, WORKSPACE_ROLE_RANK } from "@nudge/db";
 import { AppError } from "../../core/errors.js";
 import { publishNatsEvent } from "../../core/nats.js";
 import { storageAdapter } from "../../core/storage.js";
+import { shouldExposeDevTokens } from "../auth/auth.service.js";
 import type {
   AcceptInviteInput,
   AddMemberInput,
@@ -239,7 +240,7 @@ export async function addWorkspaceMember(userId: string, input: AddMemberInput) 
       body: {
         pending: true,
         invite,
-        ...(process.env.NODE_ENV !== "production" ? { inviteToken: rawToken } : {}),
+        ...(shouldExposeDevTokens() ? { inviteToken: rawToken } : {}),
       },
     };
   }

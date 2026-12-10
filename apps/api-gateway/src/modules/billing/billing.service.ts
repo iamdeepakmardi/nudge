@@ -27,8 +27,12 @@ export class BillingServiceError extends AppError {
 
 async function forwardJson(url: string, init?: RequestInit): Promise<unknown> {
   let resp: globalThis.Response;
+  const headers = new Headers(init?.headers);
+  if (env.INTERNAL_SERVICE_SECRET && !headers.has("x-service-token")) {
+    headers.set("x-service-token", env.INTERNAL_SERVICE_SECRET);
+  }
   try {
-    resp = await fetch(url, init);
+    resp = await fetch(url, { ...init, headers });
   } catch {
     throw new BillingServiceError("Billing service unavailable", 502);
   }

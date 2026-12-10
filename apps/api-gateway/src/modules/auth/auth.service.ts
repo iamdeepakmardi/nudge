@@ -24,6 +24,12 @@ import {
   signAccessToken,
 } from "./auth.tokens.js";
 
+/** Returns true only when dev/test token exposure is explicitly enabled in non-staging environments. */
+export function shouldExposeDevTokens(): boolean {
+  const env = process.env.NODE_ENV;
+  return (env === "development" || env === "test") && process.env.EXPOSE_DEV_TOKENS === "true";
+}
+
 export async function signup(input: SignupInput) {
   const email = input.email.trim().toLowerCase();
 
@@ -98,7 +104,7 @@ export async function signup(input: SignupInput) {
       emailVerified: user.emailVerified,
       createdAt: user.createdAt,
     },
-    ...(process.env.NODE_ENV !== "production" ? { verificationToken } : {}),
+    ...(shouldExposeDevTokens() ? { verificationToken } : {}),
   };
 }
 
@@ -135,6 +141,12 @@ export async function refresh(input: RefreshInput) {
   });
 
   if (!stored || stored.revokedAt || stored.expiresAt < new Date()) {
+    if (stored?.revokedAt) {
+      await prisma.refreshToken.updateMany({
+        where: { userId: stored.userId, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
     throw new AppError(401, "Invalid or expired refresh token");
   }
 
@@ -283,7 +295,7 @@ export async function resendVerification(userId: string) {
   const verificationToken = await issueEmailVerification(user);
   return {
     ok: true,
-    ...(process.env.NODE_ENV !== "production" ? { verificationToken } : {}),
+    ...(shouldExposeDevTokens() ? { verificationToken } : {}),
   };
 }
 
@@ -313,7 +325,7 @@ export async function forgotPassword(input: ForgotPasswordInput) {
 
   return {
     ok: true,
-    ...(process.env.NODE_ENV !== "production" ? { resetToken: rawToken } : {}),
+    ...(shouldExposeDevTokens() ? { resetToken: rawToken } : {}),
   };
 }
 

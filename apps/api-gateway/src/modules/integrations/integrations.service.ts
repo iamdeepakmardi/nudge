@@ -1,3 +1,4 @@
+import net from "node:net";
 import {
   decryptIntegrationConfig,
   decryptSecret,
@@ -14,6 +15,92 @@ import {
   type UpdateIntegrationInput,
 } from "./integrations.schema.js";
 
+function isBlockedIpv4(ip: string): boolean {
+  const parts = ip.split(".").map(Number);
+  if (parts.length !== 4 || parts.some((n) => Number.isNaN(n) || n < 0 || n > 255)) {
+    return true;
+  }
+  const [a = 0, b = 0] = parts;
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 100 && b >= 64 && b <= 127)
+  );
+}
+
+function isBlockedHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host === "metadata.google.internal"
+  ) {
+    return true;
+  }
+  const ipVersion = net.isIP(host);
+  if (ipVersion === 4) {
+    return isBlockedIpv4(host);
+  }
+  if (ipVersion === 6) {
+    return (
+      host === "::1" ||
+      host === "::" ||
+      host.startsWith("fe80:") ||
+      host.startsWith("fc") ||
+      host.startsWith("fd") ||
+      host.startsWith("::ffff:127.") ||
+      host.startsWith("::ffff:10.") ||
+      host.startsWith("::ffff:169.254.") ||
+      host.startsWith("::ffff:192.168.")
+    );
+  }
+  return false;
+}
+
+/** Validates that a webhook URL is HTTPS and does not target private/internal hosts. */
+export function validateWebhookUrl(rawUrl: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new AppError(400, "Invalid webhook URL");
+  }
+  if (parsed.protocol !== "https:") {
+    throw new AppError(400, "Webhook URL must use HTTPS");
+  }
+  if (!parsed.hostname || isBlockedHostname(parsed.hostname)) {
+    throw new AppError(400, "Webhook URL cannot target private or internal hosts");
+  }
+  return parsed.toString();
+}
+
+/** Safely decrypts an integration secret, returning null if ciphertext is invalid. */
+export function safeDecryptSecret(value: string | null | undefined): string | null {
+  if (!value) return null;
+  try {
+    return decryptSecret(value);
+  } catch {
+    return null;
+  }
+}
+
+/** Formats an integration DB record with safely decrypted fields. */
+export function maskIntegrationRecord<
+  T extends { webhookUrl: string | null; config: unknown },
+>(record: T) {
+  return {
+    ...record,
+    webhookUrl: safeDecryptSecret(record.webhookUrl),
+    config: decryptIntegrationConfig(record.config as Parameters<typeof decryptIntegrationConfig>[0]),
+  };
+}
+
 function parseProvider(rawProvider: string): IntegrationProvider {
   const parsed = IntegrationProviderSchema.safeParse(rawProvider);
   if (!parsed.success) {
@@ -23,9 +110,9 @@ function parseProvider(rawProvider: string): IntegrationProvider {
 }
 
 export async function listIntegrations(userId: string, workspaceId?: string) {
-  const access = await resolveWorkspaceAccess(userId, workspaceId, "viewer");
+  const access = await resolveWorkspaceAccess(userId, workspaceId, "admin");
   if (!access) {
-    throw new AppError(404, "Workspace not found");
+    throw new AppError(403, "Admin or owner permission required");
   }
 
   const rows = await prisma.integration.findMany({
@@ -47,11 +134,7 @@ export async function listIntegrations(userId: string, workspaceId?: string) {
         lastTestStatus: null,
       };
     }
-    return {
-      ...existing,
-      webhookUrl: existing.webhookUrl ? decryptSecret(existing.webhookUrl) : null,
-      config: decryptIntegrationConfig(existing.config),
-    };
+    return maskIntegrationRecord(existing);
   });
 
   return { integrations };
@@ -73,11 +156,20 @@ export async function upsertIntegration(
     throw new AppError(403, "Admin or owner permission required");
   }
 
+  let validatedWebhook: string | null | undefined = input.webhookUrl;
+  if (typeof input.webhookUrl === "string" && input.webhookUrl.trim().length > 0) {
+    if (!input.webhookUrl.startsWith("v1:")) {
+      validatedWebhook = validateWebhookUrl(input.webhookUrl);
+    }
+  } else if (input.webhookUrl === "") {
+    validatedWebhook = null;
+  }
+
   const encryptedWebhook =
-    input.webhookUrl !== undefined
-      ? input.webhookUrl && !input.webhookUrl.startsWith("v1:")
-        ? encryptSecret(input.webhookUrl)
-        : input.webhookUrl
+    validatedWebhook !== undefined
+      ? validatedWebhook && !validatedWebhook.startsWith("v1:")
+        ? encryptSecret(validatedWebhook)
+        : validatedWebhook
       : undefined;
   const encryptedConfig = encryptIntegrationConfig(
     input.config as Record<string, string> | null | undefined
@@ -105,11 +197,7 @@ export async function upsertIntegration(
   });
 
   return {
-    integration: {
-      ...integration,
-      webhookUrl: integration.webhookUrl ? decryptSecret(integration.webhookUrl) : null,
-      config: decryptIntegrationConfig(integration.config),
-    },
+    integration: maskIntegrationRecord(integration),
   };
 }
 
@@ -137,14 +225,15 @@ export async function testIntegration(
   let ok = false;
   let message = "Test failed";
   const cfg = decryptIntegrationConfig(existing.config) ?? {};
-  const decryptedWebhookUrl = existing.webhookUrl ? decryptSecret(existing.webhookUrl) : null;
+  const decryptedWebhookUrl = safeDecryptSecret(existing.webhookUrl);
 
   try {
     if (provider === "slack") {
       if (!decryptedWebhookUrl) {
         message = "Missing Slack webhook URL";
       } else {
-        const resp = await fetch(decryptedWebhookUrl, {
+        const safeUrl = validateWebhookUrl(decryptedWebhookUrl);
+        const resp = await fetch(safeUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text: "Nudge test webhook: integration connected successfully." }),
@@ -191,7 +280,7 @@ export async function testIntegration(
     },
   });
 
-  return { ok, message, integration: updated };
+  return { ok, message, integration: maskIntegrationRecord(updated) };
 }
 
 export async function deleteIntegration(
