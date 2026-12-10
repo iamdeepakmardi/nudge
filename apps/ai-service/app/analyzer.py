@@ -14,7 +14,11 @@ AI_TOKENS_USED = Counter(
 )
 
 client = (
-    OpenAI(api_key=settings.GROQ_API_KEY, base_url="https://api.groq.com/openai/v1")
+    OpenAI(
+        api_key=settings.GROQ_API_KEY,
+        base_url="https://api.groq.com/openai/v1",
+        timeout=60.0,
+    )
     if settings.GROQ_API_KEY
     else None
 )

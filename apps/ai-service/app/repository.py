@@ -49,7 +49,12 @@ def fetch_meeting_context(meeting_id: str) -> Dict[str, Any]:
             integrations = cur.fetchall()
             slack_webhook_url = None
             for provider, enabled, webhook_url in integrations:
-                if provider == "slack" and enabled and webhook_url:
+                if (
+                    provider == "slack"
+                    and enabled
+                    and isinstance(webhook_url, str)
+                    and webhook_url.startswith("https://")
+                ):
                     slack_webhook_url = webhook_url
 
             context: Dict[str, Any] = {

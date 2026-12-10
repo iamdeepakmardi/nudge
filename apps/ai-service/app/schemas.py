@@ -1,5 +1,5 @@
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class ActionItemOut(BaseModel):
@@ -12,7 +12,7 @@ class MeetingAnalysis(BaseModel):
     summary: List[str]
     decisions: List[str]
     action_items: List[ActionItemOut]
-    sentiment_score: float = 0.25
+    sentiment_score: float = Field(default=0.25, ge=-1.0, le=1.0)
     sentiment_label: str = "positive"
 
 

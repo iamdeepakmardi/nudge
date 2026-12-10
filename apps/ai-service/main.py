@@ -1,7 +1,9 @@
 import asyncio
 from contextlib import asynccontextmanager
+import hmac
 import time
-from fastapi import FastAPI, HTTPException, Request, Response
+from typing import Optional
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 from app.analyzer import answer_meeting_question, compute_participants, fallback_analyze
 from app.config import settings
@@ -57,7 +59,15 @@ async def metrics():
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
-@app.post("/analyze", response_model=MeetingAnalysis)
+def verify_service_token(x_service_token: Optional[str] = Header(default=None)) -> None:
+    secret = settings.INTERNAL_SERVICE_SECRET
+    if not secret:
+        return
+    if not x_service_token or not hmac.compare_digest(x_service_token, secret):
+        raise HTTPException(status_code=401, detail="Unauthorized internal request")
+
+
+@app.post("/analyze", response_model=MeetingAnalysis, dependencies=[Depends(verify_service_token)])
 async def analyze_meeting(req: AnalyzeRequest):
     try:
         result = await process_meeting(req.meeting_id, req.transcript, req.segments)
@@ -68,7 +78,7 @@ async def analyze_meeting(req: AnalyzeRequest):
         raise HTTPException(status_code=500, detail="AI analysis failed") from exc
 
 
-@app.post("/qa", response_model=QAResponse)
+@app.post("/qa", response_model=QAResponse, dependencies=[Depends(verify_service_token)])
 async def qa_meeting(req: QARequest):
     try:
         segments = [s.model_dump() for s in req.segments]

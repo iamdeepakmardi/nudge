@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     GROQ_MODEL: str = "openai/gpt-oss-20b"
     NATS_URL: str = "nats://localhost:4222"
     DATABASE_URL: str = ""
+    INTERNAL_SERVICE_SECRET: str = ""
 
 
 settings = Settings()
