@@ -53,8 +53,12 @@ export function createNotificationQueue(logger: Logger): Queue<NotificationJobDa
         logger.info({ jobId: job.id, emailSent }, "processed action item assigned notification");
         return;
       }
-      const result = await dispatchDigest(job.data as DigestPayload);
-      logger.info({ jobId: job.id, ...result }, "processed meeting digest notification");
+      if (job.name === "send-digest") {
+        const result = await dispatchDigest(job.data as DigestPayload);
+        logger.info({ jobId: job.id, ...result }, "processed meeting digest notification");
+        return;
+      }
+      logger.warn({ jobId: job.id, jobName: job.name }, "ignoring unknown notification job");
     },
     { connection }
   );

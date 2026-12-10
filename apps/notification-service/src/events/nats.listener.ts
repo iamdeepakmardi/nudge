@@ -20,43 +20,33 @@ export async function startNatsListener(
     const sc = StringCodec();
     logger.info({ natsUrl: env.NATS_URL }, "connected to NATS");
 
-    const digestSub = nc.subscribe("ai.complete");
-    const resetSub = nc.subscribe("auth.password_reset");
-    const verifySub = nc.subscribe("auth.email_verification");
-    const inviteSub = nc.subscribe("workspace.invite");
-    const actionItemSub = nc.subscribe("action_item.assigned");
+    const queue = "notification-workers";
+    const digestSub = nc.subscribe("ai.complete", { queue });
+    const resetSub = nc.subscribe("auth.password_reset", { queue });
+    const verifySub = nc.subscribe("auth.email_verification", { queue });
+    const inviteSub = nc.subscribe("workspace.invite", { queue });
+    const actionItemSub = nc.subscribe("action_item.assigned", { queue });
+
+    const consume = async <T extends NotificationJobData>(
+      sub: ReturnType<typeof nc.subscribe>,
+      jobName: string
+    ) => {
+      for await (const msg of sub) {
+        try {
+          const payload = JSON.parse(sc.decode(msg.data)) as T;
+          await notificationQueue.add(jobName, payload);
+        } catch (err) {
+          logger.warn({ err, jobName }, "Failed to parse or enqueue NATS notification");
+        }
+      }
+    };
 
     await Promise.all([
-      (async () => {
-        for await (const msg of digestSub) {
-          const payload = JSON.parse(sc.decode(msg.data)) as DigestPayload;
-          await notificationQueue.add("send-digest", payload);
-        }
-      })(),
-      (async () => {
-        for await (const msg of resetSub) {
-          const payload = JSON.parse(sc.decode(msg.data)) as PasswordResetPayload;
-          await notificationQueue.add("send-password-reset", payload);
-        }
-      })(),
-      (async () => {
-        for await (const msg of verifySub) {
-          const payload = JSON.parse(sc.decode(msg.data)) as EmailVerificationPayload;
-          await notificationQueue.add("send-email-verification", payload);
-        }
-      })(),
-      (async () => {
-        for await (const msg of inviteSub) {
-          const payload = JSON.parse(sc.decode(msg.data)) as WorkspaceInvitePayload;
-          await notificationQueue.add("send-workspace-invite", payload);
-        }
-      })(),
-      (async () => {
-        for await (const msg of actionItemSub) {
-          const payload = JSON.parse(sc.decode(msg.data)) as ActionItemAssignedPayload;
-          await notificationQueue.add("send-action-item-assigned", payload);
-        }
-      })(),
+      consume<DigestPayload>(digestSub, "send-digest"),
+      consume<PasswordResetPayload>(resetSub, "send-password-reset"),
+      consume<EmailVerificationPayload>(verifySub, "send-email-verification"),
+      consume<WorkspaceInvitePayload>(inviteSub, "send-workspace-invite"),
+      consume<ActionItemAssignedPayload>(actionItemSub, "send-action-item-assigned"),
     ]);
   } catch (err) {
     logger.warn({ err }, "NATS not reachable yet — worker running without NATS");

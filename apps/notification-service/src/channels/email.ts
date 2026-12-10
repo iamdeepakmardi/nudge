@@ -8,14 +8,15 @@ import type {
 } from "../types.js";
 
 async function sendResendEmail(to: string, subject: string, text: string): Promise<boolean> {
-  if (!env.RESEND_API_KEY || !to) {
+  const apiKey = process.env.RESEND_API_KEY ?? env.RESEND_API_KEY;
+  if (!apiKey || !to) {
     return false;
   }
 
   const resp = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${env.RESEND_API_KEY}`,
+      Authorization: `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
@@ -24,6 +25,7 @@ async function sendResendEmail(to: string, subject: string, text: string): Promi
       subject,
       text,
     }),
+    signal: AbortSignal.timeout(15_000),
   });
   if (!resp.ok) {
     throw new Error(`Resend API error (${resp.status})`);
@@ -34,10 +36,15 @@ async function sendResendEmail(to: string, subject: string, text: string): Promi
 export async function sendDigestEmail(data: DigestPayload): Promise<boolean> {
   if (!data.recipientEmail) return false;
   const subjectTitle = data.title ? `${data.title} (${data.meetingId})` : data.meetingId;
+  const itemsText = (data.actionItems ?? [])
+    .map((i) => `- ${i.task ?? ""} (${i.owner ?? "Team"}${i.deadline ? ` — ${i.deadline}` : ""})`)
+    .join("\n");
   return sendResendEmail(
     data.recipientEmail,
     `Meeting Digest (${subjectTitle})`,
-    `${data.summary ?? "Your meeting summary is ready."}`
+    `${data.summary ?? "Your meeting summary is ready."}${
+      itemsText ? `\n\nAction Items:\n${itemsText}` : ""
+    }`
   );
 }
 
