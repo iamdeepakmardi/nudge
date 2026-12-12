@@ -38,3 +38,43 @@ test("dispatchDigest ignores encrypted v1 slackWebhookUrl and isolates partial c
     globalThis.fetch = originalFetch;
   }
 });
+
+test("sendDigestSlack ignores global env fallback and rejects private/localhost URLs", async () => {
+  const { sendDigestSlack } = await import("../dist/channels/slack.js");
+  const prev = process.env.SLACK_WEBHOOK_URL;
+  process.env.SLACK_WEBHOOK_URL = "https://hooks.slack.com/services/GLOBAL/BAD/LEAK";
+  try {
+    assert.equal(await sendDigestSlack({ meetingId: "m-1", summary: "Digest" }), false);
+    assert.equal(
+      await sendDigestSlack({
+        meetingId: "m-1",
+        summary: "Digest",
+        slackWebhookUrl: "https://169.254.169.254/latest/meta-data/",
+      }),
+      false
+    );
+  } finally {
+    if (prev === undefined) delete process.env.SLACK_WEBHOOK_URL;
+    else process.env.SLACK_WEBHOOK_URL = prev;
+  }
+});
+
+test("dispatchDigest throws when all enabled channels fail so BullMQ retries", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("upstream error", { status: 500 });
+
+  try {
+    process.env.RESEND_API_KEY = "re_test_key";
+    await assert.rejects(() =>
+      dispatchDigest({
+        meetingId: "m-all-fail",
+        recipientEmail: "alex@nudge.ai",
+        summary: "Digest",
+        slackWebhookUrl: "https://hooks.slack.com/services/T/B/X",
+      })
+    );
+  } finally {
+    delete process.env.RESEND_API_KEY;
+    globalThis.fetch = originalFetch;
+  }
+});

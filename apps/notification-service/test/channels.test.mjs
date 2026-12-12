@@ -90,12 +90,21 @@ test("slack channel throws on non-OK webhook response and returns true on 200", 
   globalThis.fetch = async () => new Response("server error", { status: 500 });
   try {
     await assert.rejects(
-      () => sendDigestSlack({ meetingId: "m-1", summary: "Digest" }),
+      () =>
+        sendDigestSlack({
+          meetingId: "m-1",
+          summary: "Digest",
+          slackWebhookUrl: "https://hooks.slack.com/services/T/B/X",
+        }),
       /Slack webhook failed \(500\)/
     );
 
     globalThis.fetch = async () => new Response("ok", { status: 200 });
-    const ok = await sendDigestSlack({ meetingId: "m-1", summary: "Digest" });
+    const ok = await sendDigestSlack({
+      meetingId: "m-1",
+      summary: "Digest",
+      slackWebhookUrl: "https://hooks.slack.com/services/T/B/X",
+    });
     assert.equal(ok, true);
   } finally {
     globalThis.fetch = originalFetch;
