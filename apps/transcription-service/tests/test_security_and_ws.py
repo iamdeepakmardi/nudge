@@ -42,6 +42,38 @@ class TranscriptionSecurityTests(unittest.TestCase):
             else:
                 os.environ["INTERNAL_SERVICE_SECRET"] = prev
 
+    def test_verify_service_token_fails_closed_in_production(self):
+        prev_secret = os.environ.pop("INTERNAL_SERVICE_SECRET", None)
+        prev_env = os.environ.get("NODE_ENV")
+        os.environ["NODE_ENV"] = "production"
+        try:
+            with self.assertRaises(HTTPException) as ctx:
+                transcription_main.verify_service_token(None)
+            self.assertEqual(ctx.exception.status_code, 503)
+        finally:
+            if prev_env is None:
+                os.environ.pop("NODE_ENV", None)
+            else:
+                os.environ["NODE_ENV"] = prev_env
+            if prev_secret is not None:
+                os.environ["INTERNAL_SERVICE_SECRET"] = prev_secret
+
+    def test_validate_external_url_blocks_dns_to_private_ip(self):
+        from unittest.mock import patch
+
+        with patch.object(
+            transcription_main.socket,
+            "getaddrinfo",
+            return_value=[(2, 1, 6, "", ("127.0.0.1", 0))],
+        ):
+            with self.assertRaises(HTTPException) as ctx:
+                transcription_main.validate_external_url("https://rebind.example.com/audio.mp4")
+            self.assertEqual(ctx.exception.status_code, 400)
+
+    def test_seed_segments_request_validates_fields(self):
+        with self.assertRaises(Exception):
+            transcription_main.SeedSegmentsRequest(segments=[{"text": "missing id and speaker"}])
+
 
 if __name__ == "__main__":
     unittest.main()

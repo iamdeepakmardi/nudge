@@ -155,9 +155,10 @@ async def transcribe_with_groq(
                     await asyncio.sleep(0.5 * (2 ** attempt))
                     continue
                 if resp.status_code >= 400:
+                    logger.warning("Groq Whisper error %s: %s", resp.status_code, resp.text[:500])
                     raise HTTPException(
                         status_code=502,
-                        detail=f"Groq Whisper transcription failed ({resp.status_code}): {resp.text}",
+                        detail=f"Groq Whisper transcription failed ({resp.status_code})",
                     )
                 return extract_segments_from_groq(meeting_id, resp.json())
             except httpx.HTTPError as exc:

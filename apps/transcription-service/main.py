@@ -2,6 +2,7 @@ import asyncio
 import hmac
 import ipaddress
 import os
+import socket
 import time
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
@@ -32,12 +33,24 @@ from ws_live import handle_ws_transcribe_live
 app = FastAPI(title="Nudge Transcription Service")
 
 
+MAX_AUDIO_BYTES = 200 * 1024 * 1024  # 200 MB
+
+
 def verify_service_token(x_service_token: Optional[str] = Header(default=None)) -> None:
     secret = os.getenv("INTERNAL_SERVICE_SECRET", "")
     if not secret:
+        env_name = os.getenv("NODE_ENV", os.getenv("APP_ENV", "development")).lower()
+        if env_name == "production":
+            raise HTTPException(status_code=503, detail="Internal service auth misconfigured")
         return
     if not x_service_token or not hmac.compare_digest(x_service_token, secret):
         raise HTTPException(status_code=401, detail="Unauthorized internal request")
+
+
+def _check_ip_address(ip_str: str) -> None:
+    ip = ipaddress.ip_address(ip_str)
+    if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_unspecified:
+        raise HTTPException(status_code=400, detail="External URL cannot target private IPs")
 
 
 def validate_external_url(raw_url: str) -> str:
@@ -53,11 +66,15 @@ def validate_external_url(raw_url: str) -> str:
     ):
         raise HTTPException(status_code=400, detail="External URL cannot target internal hosts")
     try:
-        ip = ipaddress.ip_address(host)
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_unspecified:
-            raise HTTPException(status_code=400, detail="External URL cannot target private IPs")
+        _check_ip_address(host)
     except ValueError:
-        pass
+        try:
+            addr_info = socket.getaddrinfo(host, None)
+            for entry in addr_info:
+                resolved_ip = entry[4][0]
+                _check_ip_address(resolved_ip)
+        except socket.gaierror:
+            pass
     return raw_url.strip()
 
 
@@ -75,8 +92,18 @@ async def prometheus_middleware(request: Request, call_next):
     return response
 
 
+class SegmentInput(BaseModel):
+    id: str
+    speaker: str
+    text: str
+    startTimeMs: int = 0
+    endTimeMs: int = 0
+    confidence: float = 0.95
+    isFinal: bool = True
+
+
 class SeedSegmentsRequest(BaseModel):
-    segments: List[dict[str, Any]]
+    segments: List[SegmentInput]
 
 
 class UpdateSegmentRequest(BaseModel):
@@ -131,17 +158,19 @@ async def get_transcripts(meeting_id: str):
 
 @app.post("/transcripts/{meeting_id}", dependencies=[Depends(verify_service_token)])
 async def save_transcripts(meeting_id: str, req: SeedSegmentsRequest):
-    segments = [{**seg, "meetingId": meeting_id} for seg in req.segments]
+    segments = [{**seg.model_dump(), "meetingId": meeting_id} for seg in req.segments]
     try:
         if segments:
             await db.transcripts.delete_many({"meetingId": meeting_id})
             await db.transcripts.insert_many([dict(seg) for seg in segments])
     except Exception as exc:
         capture_backend_error("mongo_save", exc, meetingId=meeting_id)
+        raise HTTPException(status_code=503, detail="Failed saving transcript to Mongo") from exc
     try:
         await asyncio.to_thread(sync_segments_to_postgres_sync, meeting_id, segments)
     except Exception as exc:
         capture_backend_error("postgres_sync", exc, meetingId=meeting_id)
+        raise HTTPException(status_code=503, detail="Failed syncing transcript to Postgres") from exc
     return {"meetingId": meeting_id, "segmentsCount": len(segments)}
 
 
@@ -205,9 +234,11 @@ async def transcribe_file(
             detail="Neither DEEPGRAM_API_KEY nor GROQ_API_KEY is configured for transcription.",
         )
 
-    audio_bytes = await file.read()
+    audio_bytes = await file.read(MAX_AUDIO_BYTES + 1)
     if not audio_bytes:
         raise HTTPException(status_code=400, detail="Uploaded audio file is empty.")
+    if len(audio_bytes) > MAX_AUDIO_BYTES:
+        raise HTTPException(status_code=413, detail="Uploaded audio file exceeds 200MB limit.")
 
     content_type = file.content_type or "audio/webm"
     ext = (
@@ -248,6 +279,8 @@ async def transcribe_url(req: TranscribeUrlRequest):
                 status_code=502,
                 detail=f"Failed to download recording ({resp.status_code})",
             )
+        if len(resp.content) > MAX_AUDIO_BYTES:
+            raise HTTPException(status_code=413, detail="Recording exceeds 200MB limit.")
         audio_bytes = resp.content
         content_type = resp.headers.get("content-type", "video/mp4").split(";", 1)[0].strip()
 

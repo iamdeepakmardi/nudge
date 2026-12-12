@@ -14,6 +14,18 @@ from providers import transcribe_with_groq
 from storage import s3_storage
 
 
+MAX_WS_AUDIO_BYTES = 200 * 1024 * 1024  # 200 MB
+
+
+async def _safe_publish_chunk(nc: Any, seg: Dict[str, Any]) -> None:
+    if not nc:
+        return
+    try:
+        await nc.publish("transcript.chunk", json.dumps(seg).encode())
+    except Exception as exc:
+        capture_backend_error("nats_publish_chunk", exc, meetingId=seg.get("meetingId"))
+
+
 async def handle_ws_transcribe_live(websocket: WebSocket, meeting_id: str) -> None:
     """
     Real-time browser audio streaming endpoint.
@@ -96,8 +108,7 @@ async def handle_ws_transcribe_live(websocket: WebSocket, meeting_id: str) -> No
                         }
                         if is_final:
                             final_segments.append(seg)
-                        if nc:
-                            await nc.publish("transcript.chunk", json.dumps(seg).encode())
+                        await _safe_publish_chunk(nc, seg)
                         await websocket.send_json({"type": "transcript.chunk", "payload": seg})
 
                 reader_task = asyncio.create_task(forward_from_deepgram())
@@ -108,6 +119,9 @@ async def handle_ws_transcribe_live(websocket: WebSocket, meeting_id: str) -> No
                             break
                         if "bytes" in msg and msg["bytes"]:
                             chunk = msg["bytes"]
+                            if len(audio_buffer) + len(chunk) > MAX_WS_AUDIO_BYTES:
+                                await websocket.close(code=1009, reason="Audio stream too large")
+                                break
                             audio_buffer.extend(chunk)
                             await dg_ws.send(chunk)
                         elif "text" in msg and msg["text"] == "STOP":
@@ -132,7 +146,11 @@ async def handle_ws_transcribe_live(websocket: WebSocket, meeting_id: str) -> No
                 if msg.get("type") == "websocket.disconnect":
                     break
                 if "bytes" in msg and msg["bytes"]:
-                    audio_buffer.extend(msg["bytes"])
+                    chunk = msg["bytes"]
+                    if len(audio_buffer) + len(chunk) > MAX_WS_AUDIO_BYTES:
+                        await websocket.close(code=1009, reason="Audio stream too large")
+                        break
+                    audio_buffer.extend(chunk)
                 elif "text" in msg and msg["text"] == "STOP":
                     break
         except WebSocketDisconnect:
@@ -144,8 +162,7 @@ async def handle_ws_transcribe_live(websocket: WebSocket, meeting_id: str) -> No
                     meeting_id, bytes(audio_buffer), "audio/webm", "webm"
                 )
                 for seg in final_segments:
-                    if nc:
-                        await nc.publish("transcript.chunk", json.dumps(seg).encode())
+                    await _safe_publish_chunk(nc, seg)
                     try:
                         await websocket.send_json({"type": "transcript.chunk", "payload": seg})
                     except Exception:

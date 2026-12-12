@@ -27,7 +27,7 @@ def sync_segments_to_postgres_sync(
 ) -> None:
     if not settings.DATABASE_URL:
         return
-    conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL))
+    conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL), connect_timeout=5)
     try:
         with conn:
             with conn.cursor() as cur:
@@ -80,7 +80,7 @@ def update_segment_in_postgres_sync(
         params.append(speaker)
     params.extend([meeting_id, segment_id])
 
-    conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL))
+    conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL), connect_timeout=5)
     try:
         with conn:
             with conn.cursor() as cur:
@@ -99,7 +99,7 @@ def rename_speaker_in_postgres_sync(
 ) -> None:
     if not settings.DATABASE_URL:
         return
-    conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL))
+    conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL), connect_timeout=5)
     try:
         with conn:
             with conn.cursor() as cur:
