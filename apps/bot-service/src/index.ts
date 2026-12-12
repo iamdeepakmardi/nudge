@@ -118,32 +118,49 @@ app.post("/webhooks/recall", async (req, res) => {
 app.use(obs.expressErrorHandler());
 
 async function startNats() {
-  try {
-    natsConn = await connect({ servers: env.NATS_URL, maxReconnectAttempts: -1 });
-    const sc = StringCodec();
-    logger.info({ natsUrl: env.NATS_URL }, "bot-service connected to NATS");
+  let backoffMs = 1000;
+  const maxBackoffMs = 30_000;
 
-    const sub = natsConn.subscribe("meeting.started");
-    for await (const msg of sub) {
-      try {
-        const data = JSON.parse(sc.decode(msg.data)) as {
-          meetingId?: string;
-          meetingUrl?: string;
-          recordingMode?: string;
-        };
-        if (data.meetingId && data.meetingUrl && data.recordingMode === "bot") {
-          await orchestrator.join({
-            meetingId: data.meetingId,
-            meetingUrl: data.meetingUrl,
-            triggerPipeline: true,
-          });
+  while (true) {
+    let conn: Awaited<ReturnType<typeof connect>> | null = null;
+    try {
+      conn = await connect({ servers: env.NATS_URL, maxReconnectAttempts: -1 });
+      natsConn = conn;
+      backoffMs = 1000;
+      const sc = StringCodec();
+      logger.info({ natsUrl: env.NATS_URL }, "bot-service connected to NATS");
+
+      const sub = conn.subscribe("meeting.started");
+      for await (const msg of sub) {
+        try {
+          const data = JSON.parse(sc.decode(msg.data)) as {
+            meetingId?: string;
+            meetingUrl?: string;
+            recordingMode?: string;
+          };
+          if (data.meetingId && data.meetingUrl && data.recordingMode === "bot") {
+            await orchestrator.join({
+              meetingId: data.meetingId,
+              meetingUrl: data.meetingUrl,
+              triggerPipeline: true,
+            });
+          }
+        } catch (err) {
+          logger.warn({ err }, "failed handling meeting.started event");
         }
-      } catch (err) {
-        logger.warn({ err }, "failed handling meeting.started event");
+      }
+      logger.warn("bot-service NATS subscription ended, reconnecting...");
+    } catch (err) {
+      logger.warn({ err, retryInMs: backoffMs }, "NATS not reachable yet — retrying");
+    } finally {
+      if (conn) {
+        await conn.close().catch(() => {});
+        if (natsConn === conn) natsConn = null;
       }
     }
-  } catch (err) {
-    logger.warn({ err }, "NATS not reachable yet — bot-service running in HTTP-only mode");
+
+    await new Promise((resolve) => setTimeout(resolve, backoffMs));
+    backoffMs = Math.min(backoffMs * 2, maxBackoffMs);
   }
 }
 

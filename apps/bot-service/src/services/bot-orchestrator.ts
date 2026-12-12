@@ -90,6 +90,7 @@ export class BotOrchestrator {
           ...(speakerTimelineUrl ? { speakerTimelineUrl } : {}),
           ...(participantsUrl ? { participantsUrl } : {}),
         }),
+        signal: AbortSignal.timeout(15_000),
       });
       if (!resp.ok) {
         const errText = await resp.text().catch(() => "");

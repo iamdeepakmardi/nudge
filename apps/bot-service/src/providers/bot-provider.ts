@@ -67,6 +67,7 @@ export class RecallAiBotProvider implements BotProvider {
       method: "POST",
       headers: this.headers,
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(15_000),
     });
 
     if (!res.ok) {
@@ -88,6 +89,7 @@ export class RecallAiBotProvider implements BotProvider {
     const res = await fetch(`${this.baseUrl}/bot/${botId}/leave_call/`, {
       method: "POST",
       headers: this.headers,
+      signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok && res.status !== 404) {
       const text = await res.text();
@@ -105,6 +107,7 @@ export class RecallAiBotProvider implements BotProvider {
   async getStatus(botId: string, meetingId: string): Promise<BotSessionInfo> {
     const res = await fetch(`${this.baseUrl}/bot/${botId}/`, {
       headers: this.headers,
+      signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) {
       throw new Error(`Recall.ai status failed (${res.status})`);
