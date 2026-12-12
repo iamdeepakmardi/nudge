@@ -98,7 +98,12 @@ export function MeetingHeader({
   }
 
   async function leaveBot() {
-    await leaveBotMutation.mutateAsync().catch(() => {});
+    onError(null);
+    try {
+      await leaveBotMutation.mutateAsync();
+    } catch (err) {
+      onError(err instanceof ApiError ? err.message : "Failed to stop meeting bot");
+    }
   }
 
   const botActive =
@@ -214,7 +219,7 @@ export function MeetingHeader({
               {processing ? <Spinner /> : <Upload className="h-4 w-4" />}
               {processing ? "Transcribing..." : "Upload Audio"}
             </button>
-            {hasSegments && (
+            {hasSegments && meeting.status !== "failed" && (
               <button
                 onClick={() => void rerunAnalysis()}
                 disabled={analyzing}

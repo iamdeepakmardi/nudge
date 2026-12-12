@@ -146,6 +146,11 @@ export function useLiveAudioCapture(
 
       ws.onopen = () => {
         wsOpenedRef.current = true;
+        for (const bufferedChunk of chunksRef.current) {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(bufferedChunk);
+          }
+        }
       };
 
       recorder.start(500);
@@ -173,6 +178,9 @@ export function useLiveAudioCapture(
   useEffect(() => {
     return () => {
       if (timerRef.current) clearInterval(timerRef.current);
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+        mediaRecorderRef.current.stop();
+      }
       streamRef.current?.getTracks().forEach((t) => t.stop());
       wsRef.current?.close();
     };

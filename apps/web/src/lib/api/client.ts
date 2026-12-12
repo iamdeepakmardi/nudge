@@ -17,6 +17,22 @@ export class ApiError extends Error {
   }
 }
 
+export function isSafeRedirectUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === "https:") return true;
+    if (
+      parsed.protocol === "http:" &&
+      (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1")
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export function saveAuthTokens(token: string, refreshToken?: string) {
   localStorage.setItem("nudge_token", token);
   if (refreshToken) {

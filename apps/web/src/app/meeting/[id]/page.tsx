@@ -15,7 +15,7 @@ import { SeriesScheduleModal } from "@/features/meetings/components/series-sched
 import { TranscriptPanel } from "@/features/meetings/components/transcript-panel";
 import { queryKeys } from "@/lib/query-keys";
 import { useMeetingDetail, useMeetingTranscript } from "@/features/meetings/hooks/use-meetings";
-import { WS_URL } from "@/lib/api/client";
+import { WS_URL, refreshAccessToken } from "@/lib/api/client";
 import { meetingsApi } from "@/features/meetings/api";
 import { useLiveAudioCapture } from "@/features/meetings/hooks/use-live-audio";
 import type { TranscriptSegment } from "@nudge/types";
@@ -119,8 +119,12 @@ function MeetingDetailContent() {
     let attempt = 0;
     const MAX_RETRIES = 8;
 
-    function connectWs() {
-      const currentToken = localStorage.getItem("nudge_token");
+    async function connectWs() {
+      let currentToken = localStorage.getItem("nudge_token");
+      if (attempt > 0) {
+        const refreshed = await refreshAccessToken().catch(() => null);
+        if (refreshed) currentToken = refreshed;
+      }
       if (!currentToken || closed) {
         setWsStatus("disconnected");
         return;
@@ -323,6 +327,17 @@ function MeetingDetailContent() {
             </div>
             <div className="h-52 rounded-2xl bg-white border border-stone-200 animate-pulse" />
           </div>
+        </div>
+      ) : detailQuery.isError ? (
+        <div className="border border-red-200 bg-red-50 text-red-700 rounded-2xl p-6 text-sm flex items-center justify-between gap-4">
+          <span>Failed to load meeting details.</span>
+          <button
+            type="button"
+            onClick={() => void detailQuery.refetch()}
+            className="px-3 py-1.5 rounded-lg bg-white border border-red-200 text-red-700 hover:bg-red-100 text-xs font-medium cursor-pointer"
+          >
+            Retry
+          </button>
         </div>
       ) : !meeting ? (
         <div className="border border-red-200 bg-red-50 text-red-700 rounded-2xl p-6 text-sm">

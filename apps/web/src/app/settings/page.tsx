@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { AppShell } from "@/components/app-shell";
@@ -89,6 +89,8 @@ function SettingsContent() {
     : [];
   const calendarConnected = calendarStatusQuery.data?.connected ?? false;
 
+  const exchangedCodeRef = useRef<string | null>(null);
+
   useEffect(() => {
     const token = localStorage.getItem("nudge_token");
     if (!token) return;
@@ -98,8 +100,20 @@ function SettingsContent() {
     const calendarParam = searchParams.get("calendar");
 
     if (code) {
+      if (exchangedCodeRef.current === code) return;
+      exchangedCodeRef.current = code;
+
       const codeVerifier = sessionStorage.getItem("nudge_pkce_verifier") ?? undefined;
       const storedState = sessionStorage.getItem("nudge_oauth_state") ?? undefined;
+      if (storedState && urlState && storedState !== urlState) {
+        queueMicrotask(() => {
+          setStatusMsg({ type: "error", text: "OAuth state mismatch. Please try connecting again." });
+        });
+        sessionStorage.removeItem("nudge_pkce_verifier");
+        sessionStorage.removeItem("nudge_oauth_state");
+        router.replace("/settings");
+        return;
+      }
       const state = urlState ?? storedState;
 
       calendarApi
@@ -188,6 +202,17 @@ function SettingsContent() {
           >
             <X className="h-3.5 w-3.5" />
           </button>
+        </div>
+      )}
+
+      {(meQuery.isError ||
+        integrationsQuery.isError ||
+        calendarStatusQuery.isError ||
+        billingQuery.isError ||
+        usageQuery.isError ||
+        invoicesQuery.isError) && (
+        <div className="border border-red-200 bg-red-50 text-red-700 rounded-xl px-4 py-3 text-sm">
+          Some settings failed to load. Please refresh the page to retry.
         </div>
       )}
 

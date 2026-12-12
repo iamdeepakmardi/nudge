@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Spinner } from "@/components/ui/ui";
 import { useCancelSubscription, useCheckoutPlan } from "../hooks/use-settings";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, isSafeRedirectUrl } from "@/lib/api/client";
 import { billingApi } from "../api";
 import { InvoiceItem, UsageInfo } from "../types";
 
@@ -32,6 +32,10 @@ export function BillingSettingsTab({
     try {
       const data = await checkoutMutation.mutateAsync(nextPlan);
       if (data.checkoutUrl) {
+        if (!isSafeRedirectUrl(data.checkoutUrl)) {
+          onStatus("Invalid checkout redirect URL.");
+          return;
+        }
         window.location.assign(data.checkoutUrl);
         return;
       }
@@ -48,6 +52,10 @@ export function BillingSettingsTab({
     try {
       const data = await billingApi.portal();
       if (data.portalUrl) {
+        if (!isSafeRedirectUrl(data.portalUrl)) {
+          onStatus("Invalid billing portal redirect URL.");
+          return;
+        }
         window.location.assign(data.portalUrl);
       } else {
         onStatus(`Billing portal active in ${data.mode ?? "local"} mode (Plan: ${data.plan ?? plan}).`);

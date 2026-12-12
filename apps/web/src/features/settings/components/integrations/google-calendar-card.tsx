@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, isSafeRedirectUrl } from "@/lib/api/client";
 import { Badge, Button, Card, Spinner } from "@/components/ui/ui";
 import { calendarApi } from "../../api";
 import { useDisconnectCalendar } from "../../hooks/use-settings";
@@ -24,7 +24,13 @@ export function GoogleCalendarCard({ connected, onStatus }: GoogleCalendarCardPr
       const data = await calendarApi.authUrl();
       if (data.codeVerifier) sessionStorage.setItem("nudge_pkce_verifier", data.codeVerifier);
       if (data.state) sessionStorage.setItem("nudge_oauth_state", data.state);
-      if (data.url) window.location.assign(data.url);
+      if (data.url) {
+        if (!isSafeRedirectUrl(data.url)) {
+          onStatus("Invalid Google Calendar authorization URL.");
+          return;
+        }
+        window.location.assign(data.url);
+      }
     } catch (err) {
       onStatus(err instanceof ApiError ? err.message : "Failed to start Google Calendar auth.");
     } finally {
