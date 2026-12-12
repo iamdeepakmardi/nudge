@@ -198,6 +198,10 @@ export const NATSEventSchema = z.discriminatedUnion("type", [
       actionItems: z.array(ActionItemSummarySchema).optional(),
       participants: z.array(ParticipantSummarySchema).optional(),
       slackWebhookUrl: z.string().optional(),
+      notionDatabaseId: z.string().optional(),
+      notionApiKey: z.string().optional(),
+      hubspotAccessToken: z.string().optional(),
+      hubspotDealId: z.string().optional(),
     }),
   }),
   z.object({
@@ -221,6 +225,7 @@ export const NATSEventSchema = z.discriminatedUnion("type", [
     payload: z.object({
       userId: z.uuid(),
       email: z.email(),
+      name: z.string().optional(),
       verificationToken: z.string(),
       expiresAt: z.iso.datetime(),
     }),
@@ -247,11 +252,13 @@ export const NATSEventSchema = z.discriminatedUnion("type", [
       assigneeEmail: z.email(),
       assigneeName: z.string(),
       assignedBy: z.string(),
+      deadline: z.string().nullable().optional(),
     }),
   }),
 ]);
 
 export type Plan = z.infer<typeof PlanSchema>;
+export type MeetingStatus = z.infer<typeof MeetingStatusSchema>;
 export type WorkspaceRole = z.infer<typeof WorkspaceRoleSchema>;
 export type AutoJoinRule = z.infer<typeof AutoJoinRuleSchema>;
 export type BotStatus = z.infer<typeof BotStatusSchema>;

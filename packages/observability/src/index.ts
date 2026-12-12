@@ -11,6 +11,17 @@ export interface ObservabilityOptions {
 export interface ExpressLikeRequest {
   method: string;
   path: string;
+  baseUrl?: string;
+  route?: { path?: string };
+}
+
+function normalizeMetricPath(req: ExpressLikeRequest): string {
+  if (req.route?.path) {
+    return `${req.baseUrl ?? ""}${req.route.path}`;
+  }
+  return req.path
+    .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ":id")
+    .replace(/\/\d+(?=\/|$)/g, "/:id");
 }
 
 export interface ExpressLikeResponse {
@@ -121,8 +132,10 @@ export function initObservability(options: ObservabilityOptions): ServiceObserva
 
   function expressMetricsMiddleware() {
     return (req: ExpressLikeRequest, res: ExpressLikeResponse, next: ExpressNextFunction): void => {
-      const end = httpDuration.startTimer({ method: req.method, path: req.path });
-      res.on("finish", () => end({ status: String(res.statusCode) }));
+      const end = httpDuration.startTimer({ method: req.method });
+      res.on("finish", () => {
+        end({ path: normalizeMetricPath(req), status: String(res.statusCode) });
+      });
       logger.info({ method: req.method, path: req.path }, "incoming request");
       next();
     };
@@ -130,8 +143,13 @@ export function initObservability(options: ObservabilityOptions): ServiceObserva
 
   function expressMetricsHandler() {
     return async (_req: ExpressLikeRequest, res: ExpressLikeResponse): Promise<void> => {
-      res.set("Content-Type", registry.contentType);
-      res.end(await registry.metrics());
+      try {
+        res.set("Content-Type", registry.contentType);
+        res.end(await registry.metrics());
+      } catch (err) {
+        captureError(err, { handler: "expressMetricsHandler" });
+        res.status(500).json({ error: "Failed to collect metrics" });
+      }
     };
   }
 
@@ -177,12 +195,20 @@ export function initObservability(options: ObservabilityOptions): ServiceObserva
     healthPayload?: () => Record<string, unknown>
   ): http.Server {
     const server = http.createServer((req, res) => {
-      void handleNodeHttpObservability(req, res, healthPayload).then((handled) => {
-        if (!handled) {
-          res.writeHead(404, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ error: "Not found" }));
-        }
-      });
+      void handleNodeHttpObservability(req, res, healthPayload)
+        .then((handled) => {
+          if (!handled) {
+            res.writeHead(404, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: "Not found" }));
+          }
+        })
+        .catch((err) => {
+          captureError(err, { handler: "observabilityServer" });
+          if (!res.headersSent) {
+            res.writeHead(500, { "Content-Type": "application/json" });
+            res.end(JSON.stringify({ error: "Internal server error" }));
+          }
+        });
     });
     server.listen(port, () => {
       logger.info({ port }, "observability HTTP server listening");
