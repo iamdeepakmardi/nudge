@@ -49,7 +49,8 @@ export async function getWorkspaceIntegrations(meetingId: string): Promise<Works
     }
 
     return config;
-  } catch {
-    return null;
+  } catch (err) {
+    console.error("[integration-repository] failed loading workspace integrations", err);
+    throw err;
   }
 }

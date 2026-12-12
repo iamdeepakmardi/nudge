@@ -1,4 +1,3 @@
-import { env } from "../config/env.js";
 import type { AiCompletePayload } from "../types.js";
 
 function toNotionRichText(text: string): Array<{ type: "text"; text: { content: string } }> {
@@ -14,8 +13,8 @@ function toNotionRichText(text: string): Array<{ type: "text"; text: { content: 
 }
 
 export async function pushToNotion(payload: AiCompletePayload): Promise<boolean> {
-  const apiKey = payload.notionApiKey ?? env.NOTION_API_KEY;
-  const databaseId = payload.notionDatabaseId ?? env.NOTION_DATABASE_ID;
+  const apiKey = payload.notionApiKey;
+  const databaseId = payload.notionDatabaseId;
   if (!apiKey || !databaseId) return false;
 
   const children: Array<Record<string, unknown>> = [
@@ -48,7 +47,7 @@ export async function pushToNotion(payload: AiCompletePayload): Promise<boolean>
         object: "block",
         type: "bulleted_list_item",
         bulleted_list_item: {
-          rich_text: [{ type: "text", text: { content: decision } }],
+          rich_text: toNotionRichText(decision),
         },
       });
     }
@@ -70,7 +69,7 @@ export async function pushToNotion(payload: AiCompletePayload): Promise<boolean>
         object: "block",
         type: "to_do",
         to_do: {
-          rich_text: [{ type: "text", text: { content: label } }],
+          rich_text: toNotionRichText(label),
           checked: false,
         },
       });
@@ -91,8 +90,9 @@ export async function pushToNotion(payload: AiCompletePayload): Promise<boolean>
           title: [{ text: { content: payload.title ?? `Meeting ${payload.meetingId}` } }],
         },
       },
-      children,
+      children: children.slice(0, 100),
     }),
+    signal: AbortSignal.timeout(15_000),
   });
   return resp.ok;
 }

@@ -161,3 +161,46 @@ test("pushToNotion chunks summary exceeding 2000 characters", async () => {
     globalThis.fetch = originalFetch;
   }
 });
+
+test("pushToSlack rejects private/localhost URLs and does not fall back to global env", async () => {
+  const prev = process.env.SLACK_WEBHOOK_URL;
+  process.env.SLACK_WEBHOOK_URL = "https://hooks.slack.com/services/GLOBAL/BAD/LEAK";
+  try {
+    assert.equal(await pushToSlack({ meetingId: "m-1", summary: "Test" }), false);
+    assert.equal(
+      await pushToSlack({
+        meetingId: "m-1",
+        summary: "Test",
+        slackWebhookUrl: "https://127.0.0.1/hook",
+      }),
+      false
+    );
+  } finally {
+    if (prev === undefined) delete process.env.SLACK_WEBHOOK_URL;
+    else process.env.SLACK_WEBHOOK_URL = prev;
+  }
+});
+
+test("pushToNotion chunks decisions and caps children at 100 blocks", async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedBody = null;
+  globalThis.fetch = async (_url, init) => {
+    capturedBody = JSON.parse(String(init?.body ?? "{}"));
+    return new Response(JSON.stringify({ id: "page_cap" }), { status: 200 });
+  };
+
+  try {
+    const ok = await pushToNotion({
+      meetingId: "m-cap",
+      decisions: ["D".repeat(2500), ...Array.from({ length: 110 }, (_, i) => `Decision ${i}`)],
+      notionApiKey: "secret_key",
+      notionDatabaseId: "db_1",
+    });
+    assert.equal(ok, true);
+    assert.ok(capturedBody.children.length <= 100);
+    const firstBullet = capturedBody.children.find((b) => b.type === "bulleted_list_item");
+    assert.equal(firstBullet.bulleted_list_item.rich_text.length, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

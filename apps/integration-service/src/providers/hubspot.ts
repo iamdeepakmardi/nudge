@@ -1,7 +1,7 @@
 import type { AiCompletePayload } from "../types.js";
 
 export async function pushToHubSpot(payload: AiCompletePayload): Promise<boolean> {
-  const token = payload.hubspotAccessToken ?? process.env.HUBSPOT_ACCESS_TOKEN;
+  const token = payload.hubspotAccessToken;
   if (!token) {
     return false;
   }
