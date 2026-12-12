@@ -20,7 +20,7 @@ def fetch_meeting_context(meeting_id: str) -> Dict[str, Any]:
     if not settings.DATABASE_URL:
         return {}
 
-    conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL))
+    conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL), connect_timeout=5)
     try:
         with conn.cursor() as cur:
             cur.execute(
@@ -78,7 +78,7 @@ def persist_to_postgres(
         return
     summary_text = "\n".join(f"• {s}" for s in analysis.summary)
 
-    conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL))
+    conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL), connect_timeout=5)
     try:
         with conn:
             with conn.cursor() as cur:
@@ -123,7 +123,7 @@ def persist_to_postgres(
 def mark_meeting_failed(meeting_id: str) -> None:
     if not settings.DATABASE_URL:
         return
-    conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL))
+    conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL), connect_timeout=5)
     try:
         with conn:
             with conn.cursor() as cur:

@@ -51,6 +51,41 @@ class AiServiceAuditFixesTests(unittest.TestCase):
                 sentiment_label="positive",
             )
 
+    def test_publish_ai_complete_raises_when_nats_fails(self):
+        with patch.object(events.nats, "connect", side_effect=RuntimeError("nats down")):
+            with self.assertRaises(RuntimeError):
+                asyncio.run(events.publish_ai_complete({"meetingId": "m-1"}))
+
+    def test_call_chat_with_retry_does_not_retry_non_transient_errors(self):
+        from app import analyzer
+
+        fake_client = MagicMock()
+        fake_client.chat.completions.create.side_effect = ValueError("bad prompt")
+        with patch.object(analyzer, "client", fake_client), \
+             patch.object(analyzer.time, "sleep") as sleep_mock:
+            with self.assertRaises(ValueError):
+                analyzer._call_chat_with_retry(model="test-model", messages=[])
+        self.assertEqual(fake_client.chat.completions.create.call_count, 1)
+        sleep_mock.assert_not_called()
+
+    def test_verify_service_token_fails_closed_in_production(self):
+        import os
+        from fastapi import HTTPException
+        import main as ai_main
+
+        prev_env = os.environ.get("NODE_ENV")
+        os.environ["NODE_ENV"] = "production"
+        try:
+            with patch.object(ai_main.settings, "INTERNAL_SERVICE_SECRET", ""):
+                with self.assertRaises(HTTPException) as ctx:
+                    ai_main.verify_service_token(None)
+                self.assertEqual(ctx.exception.status_code, 503)
+        finally:
+            if prev_env is None:
+                os.environ.pop("NODE_ENV", None)
+            else:
+                os.environ["NODE_ENV"] = prev_env
+
 
 if __name__ == "__main__":
     unittest.main()

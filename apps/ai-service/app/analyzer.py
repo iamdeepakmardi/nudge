@@ -1,4 +1,5 @@
 import json
+import random
 import re
 import time
 from typing import Any, Dict, List, Optional
@@ -77,6 +78,16 @@ def fallback_analyze(transcript: str) -> MeetingAnalysis:
     )
 
 
+MAX_CHUNKS = 20
+
+
+def _is_non_transient_error(exc: Exception) -> bool:
+    if isinstance(exc, (ValueError, TypeError, KeyError)):
+        return True
+    status = getattr(exc, "status_code", None)
+    return isinstance(status, int) and status in (400, 401, 403, 404, 422)
+
+
 def _call_chat_with_retry(**kwargs: Any) -> Any:
     last_exc: Optional[Exception] = None
     for attempt in range(3):
@@ -84,10 +95,9 @@ def _call_chat_with_retry(**kwargs: Any) -> Any:
             return client.chat.completions.create(**kwargs)
         except Exception as exc:
             last_exc = exc
-            if attempt < 2:
-                time.sleep(0.5 * (2 ** attempt))
-                continue
-            raise
+            if _is_non_transient_error(exc) or attempt >= 2:
+                raise
+            time.sleep(0.5 * (2 ** attempt) + random.uniform(0, 0.25))
     raise last_exc  # pragma: no cover
 
 
@@ -105,7 +115,7 @@ def run_llm_analysis(transcript: str) -> MeetingAnalysis:
     if not client:
         return fallback_analyze(transcript)
 
-    chunks = chunk_text(transcript)
+    chunks = chunk_text(transcript)[:MAX_CHUNKS]
     chunk_summaries: List[str] = []
 
     for chunk in chunks:

@@ -8,7 +8,12 @@ from app.config import settings
 logger = logging.getLogger("ai-service")
 
 
-async def publish_nats_event(subject: str, payload: Dict[str, Any], nc: Optional[Any] = None) -> None:
+async def publish_nats_event(
+    subject: str,
+    payload: Dict[str, Any],
+    nc: Optional[Any] = None,
+    raise_on_error: bool = False,
+) -> None:
     try:
         data = json.dumps(payload).encode()
         if nc is not None:
@@ -16,15 +21,19 @@ async def publish_nats_event(subject: str, payload: Dict[str, Any], nc: Optional
             await nc.flush()
         else:
             conn = await nats.connect(settings.NATS_URL)
-            await conn.publish(subject, data)
-            await conn.flush()
-            await conn.close()
+            try:
+                await conn.publish(subject, data)
+                await conn.flush()
+            finally:
+                await conn.close()
     except Exception as exc:
         logger.warning("Failed publishing NATS event %s: %s", subject, exc)
+        if raise_on_error:
+            raise
 
 
 async def publish_ai_complete(payload: Dict[str, Any], nc: Optional[Any] = None) -> None:
-    await publish_nats_event("ai.complete", payload, nc=nc)
+    await publish_nats_event("ai.complete", payload, nc=nc, raise_on_error=True)
 
 
 async def publish_ai_failed(meeting_id: str, error: str, nc: Optional[Any] = None) -> None:

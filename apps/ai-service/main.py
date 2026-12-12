@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 import hmac
+import os
 import time
 from typing import Optional
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
@@ -62,6 +63,9 @@ async def metrics():
 def verify_service_token(x_service_token: Optional[str] = Header(default=None)) -> None:
     secret = settings.INTERNAL_SERVICE_SECRET
     if not secret:
+        env_name = os.getenv("NODE_ENV", os.getenv("APP_ENV", "development")).lower()
+        if env_name == "production":
+            raise HTTPException(status_code=503, detail="Internal service auth misconfigured")
         return
     if not x_service_token or not hmac.compare_digest(x_service_token, secret):
         raise HTTPException(status_code=401, detail="Unauthorized internal request")
@@ -74,7 +78,10 @@ async def analyze_meeting(req: AnalyzeRequest):
         return MeetingAnalysis(**result["analysis"])
     except Exception as exc:
         ERRORS_TOTAL.labels(service="ai-service", type=type(exc).__name__).inc()
-        await handle_meeting_failure(req.meeting_id, str(exc))
+        try:
+            await handle_meeting_failure(req.meeting_id, str(exc))
+        except Exception:
+            pass
         raise HTTPException(status_code=500, detail="AI analysis failed") from exc
 
 
