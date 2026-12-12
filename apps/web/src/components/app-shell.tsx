@@ -81,7 +81,7 @@ function SidebarContent({
           <span className="h-7 w-7 rounded-lg bg-orange-600 text-white flex items-center justify-center shadow-xs">
             <Mic className="h-4 w-4" />
           </span>
-          <span>Nudge</span>
+          <span>Motivecho</span>
         </Link>
         <WorkspaceSwitcher />
         <nav className="space-y-1">
@@ -124,7 +124,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
     () => true,
     () => false
   );
-  const hasToken = mounted && Boolean(localStorage.getItem("nudge_token"));
+  const hasToken = mounted && Boolean(localStorage.getItem("motivecho_token"));
   const { data: meData, isLoading, isError } = useCurrentUser(hasToken);
   const resendMutation = useResendVerification();
   const [verifyNotice, setVerifyNotice] = useState<string | null>(null);
@@ -153,7 +153,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
   async function handleLogout() {
     setLoggingOut(true);
     try {
-      const refreshToken = localStorage.getItem("nudge_refresh_token") ?? undefined;
+      const refreshToken = localStorage.getItem("motivecho_refresh_token") ?? undefined;
       await authApi.logout(refreshToken).catch(() => {});
       clearAuthTokens();
       queryClient.clear();
@@ -236,7 +236,7 @@ function AppShellInner({ children }: { children: React.ReactNode }) {
               >
                 <Menu className="h-5 w-5" />
               </button>
-              <span className="text-sm font-semibold text-stone-900">Nudge</span>
+              <span className="text-sm font-semibold text-stone-900">Motivecho</span>
             </div>
             <div className="ml-auto flex items-center gap-3">
               <span className="inline-flex items-center gap-2 text-xs font-medium px-2.5 py-1 rounded-full bg-orange-50 text-orange-800 border border-orange-200">

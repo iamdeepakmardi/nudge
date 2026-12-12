@@ -78,13 +78,13 @@ class AIServicePipelineTests(unittest.IsolatedAsyncioTestCase):
              patch("app.pipeline.fetch_meeting_context", return_value={
                  "title": "Weekly Sync",
                  "workspaceId": "ws-1",
-                 "recipientEmail": "owner@nudge.ai",
+                 "recipientEmail": "owner@motivecho.ai",
                  "slackWebhookUrl": "https://hooks.slack.com/services/T/B/X",
              }), \
              patch("app.pipeline.publish_ai_complete", new=AsyncMock(side_effect=fake_publish)):
             await ai_main.process_meeting("m-1", "Alice: Hello", [])
 
-        self.assertEqual(published["recipientEmail"], "owner@nudge.ai")
+        self.assertEqual(published["recipientEmail"], "owner@motivecho.ai")
         self.assertEqual(published["title"], "Weekly Sync")
         self.assertEqual(published["slackWebhookUrl"], "https://hooks.slack.com/services/T/B/X")
 

@@ -6,4 +6,4 @@
 
 ## 2. What We Built
 - Created `meeting_fts_idx` GIN index on `"Meeting"` in Supabase.
-- Added `GET /api/meetings/search?q=...` in [apps/api-gateway/src/routes/meetings.ts](file:///Users/deepakmardi/dev/nudge/apps/api-gateway/src/routes/meetings.ts).
+- Added `GET /api/meetings/search?q=...` in [apps/api-gateway/src/routes/meetings.ts](file:///Users/deepakmardi/dev/motivecho/apps/api-gateway/src/routes/meetings.ts).

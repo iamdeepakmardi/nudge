@@ -331,7 +331,7 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
                 maxLength={80}
                 value={botNameValue}
                 onChange={(e) => setBotNameDraft(e.target.value)}
-                placeholder="Nudge Notetaker"
+                placeholder="Motivecho Notetaker"
                 className={`w-full ${SETTINGS_INPUT_CLASS}`}
               />
             </label>
@@ -346,7 +346,7 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
               maxLength={500}
               value={botConsentValue}
               onChange={(e) => setBotConsentDraft(e.target.value)}
-              placeholder="Hi! Nudge Notetaker has joined to record and summarize this meeting."
+              placeholder="Hi! Motivecho Notetaker has joined to record and summarize this meeting."
               className={`w-full ${SETTINGS_INPUT_CLASS}`}
             />
           </label>

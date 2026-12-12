@@ -8,7 +8,7 @@ const emptySubscribe = () => () => {};
 export function LandingNav() {
   const loggedIn = useSyncExternalStore(
     emptySubscribe,
-    () => Boolean(localStorage.getItem("nudge_token")),
+    () => Boolean(localStorage.getItem("motivecho_token")),
     () => false
   );
 

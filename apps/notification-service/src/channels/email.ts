@@ -51,7 +51,7 @@ export async function sendDigestEmail(data: DigestPayload): Promise<boolean> {
 export async function sendPasswordResetEmail(data: PasswordResetPayload): Promise<boolean> {
   return sendResendEmail(
     data.email,
-    "Reset your Nudge password",
+    "Reset your Motivecho password",
     `Use this token to reset your password: ${data.resetToken}\n\nThis token expires at ${data.expiresAt}.`
   );
 }
@@ -60,7 +60,7 @@ export async function sendEmailVerificationEmail(data: EmailVerificationPayload)
   const verifyUrl = `${env.APP_URL}/verify-email?token=${encodeURIComponent(data.verificationToken)}`;
   return sendResendEmail(
     data.email,
-    "Verify your Nudge email address",
+    "Verify your Motivecho email address",
     `Hi ${data.name},\n\nPlease verify your email address by opening:\n${verifyUrl}\n\nThis link expires at ${data.expiresAt}.`
   );
 }
@@ -69,7 +69,7 @@ export async function sendWorkspaceInviteEmail(data: WorkspaceInvitePayload): Pr
   const signupUrl = `${env.APP_URL}/signup?invite=${encodeURIComponent(data.inviteToken)}&email=${encodeURIComponent(data.email)}`;
   return sendResendEmail(
     data.email,
-    `${data.inviterName} invited you to ${data.workspaceName} on Nudge`,
+    `${data.inviterName} invited you to ${data.workspaceName} on Motivecho`,
     `Hi,\n\n${data.inviterName} invited you to join "${data.workspaceName}" as a ${data.role}.\n\nAccept your invitation here:\n${signupUrl}\n\nThis invitation expires at ${data.expiresAt}.`
   );
 }

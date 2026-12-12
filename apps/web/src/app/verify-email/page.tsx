@@ -44,7 +44,7 @@ function VerifyEmailContent() {
           <span className="h-8 w-8 rounded-lg bg-orange-600 text-white flex items-center justify-center shadow-xs">
             <Mic className="h-4 w-4" />
           </span>
-          <span>Nudge</span>
+          <span>Motivecho</span>
         </div>
 
         {status === "verifying" && (

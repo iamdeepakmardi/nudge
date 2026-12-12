@@ -1,5 +1,5 @@
-import { prisma } from "@nudge/db";
-import type { BotStatus } from "@nudge/types";
+import { prisma } from "@motivecho/db";
+import type { BotStatus } from "@motivecho/types";
 
 export interface BotRepository {
   updateMeetingBotState(

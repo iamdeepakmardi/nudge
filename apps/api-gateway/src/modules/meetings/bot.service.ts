@@ -1,5 +1,5 @@
-import type { BotJoinRequest } from "@nudge/types";
-import { prisma, resolveMeetingAccess } from "@nudge/db";
+import type { BotJoinRequest } from "@motivecho/types";
+import { prisma, resolveMeetingAccess } from "@motivecho/db";
 import { env } from "../../core/env.js";
 import { AppError } from "../../core/errors.js";
 import { checkUserQuota } from "../billing/billing.service.js";

@@ -20,8 +20,8 @@ FROM deps AS builder
 COPY packages/db ./packages/db
 COPY packages/observability ./packages/observability
 COPY apps/integration-service ./apps/integration-service
-RUN pnpm --filter @nudge/observability build \
-  && pnpm --filter @nudge/db exec prisma generate \
+RUN pnpm --filter @motivecho/observability build \
+  && pnpm --filter @motivecho/db exec prisma generate \
   && PATH="/app/packages/types/node_modules/.bin:$PATH" pnpm --filter integration-service build
 
 FROM node:22-alpine AS runner

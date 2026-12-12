@@ -29,7 +29,7 @@ export async function pushToNotion(payload: AiCompletePayload): Promise<boolean>
       object: "block",
       type: "paragraph",
       paragraph: {
-        rich_text: toNotionRichText(payload.summary ?? "Summary ready in Nudge."),
+        rich_text: toNotionRichText(payload.summary ?? "Summary ready in Motivecho."),
       },
     },
   ];

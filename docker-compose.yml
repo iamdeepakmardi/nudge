@@ -75,7 +75,7 @@ services:
       context: .
       dockerfile: apps/api-gateway/Dockerfile
       target: builder
-    command: ["pnpm", "--filter", "@nudge/db", "exec", "prisma", "migrate", "deploy"]
+    command: ["pnpm", "--filter", "@motivecho/db", "exec", "prisma", "migrate", "deploy"]
     environment:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
       DIRECT_URL: ${DIRECT_URL:?Set DIRECT_URL (Supabase) in .env}
@@ -92,7 +92,7 @@ services:
       PORT: 4000
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
       DIRECT_URL: ${DIRECT_URL:?Set DIRECT_URL (Supabase) in .env}
-      JWT_SECRET: ${JWT_SECRET:-nudge-dev-secret-change-in-prod}
+      JWT_SECRET: ${JWT_SECRET:-motivecho-dev-secret-change-in-prod}
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
       INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
@@ -137,7 +137,7 @@ services:
       PORT: 4001
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
       NATS_URL: nats://nats:4222
-      JWT_SECRET: ${JWT_SECRET:-nudge-dev-secret-change-in-prod}
+      JWT_SECRET: ${JWT_SECRET:-motivecho-dev-secret-change-in-prod}
     depends_on:
       db-push:
         condition: service_completed_successfully
@@ -182,7 +182,7 @@ services:
       - "5001:5001"
     environment:
       PORT: 5001
-      JWT_SECRET: ${JWT_SECRET:-nudge-dev-secret-change-in-prod}
+      JWT_SECRET: ${JWT_SECRET:-motivecho-dev-secret-change-in-prod}
       INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-}
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
       DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-dev-placeholder}
@@ -190,7 +190,7 @@ services:
       GROQ_WHISPER_MODEL: ${GROQ_WHISPER_MODEL:-whisper-large-v3-turbo}
       NATS_URL: nats://nats:4222
       MONGO_URL: ${MONGO_URL:-mongodb://mongo:27017}
-      MONGO_DB: ${MONGO_DB:-nudge}
+      MONGO_DB: ${MONGO_DB:-motivecho}
       AWS_ENDPOINT_URL: ${AWS_ENDPOINT_URL:-http://floci:4566}
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID:-test}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY:-test}
@@ -252,7 +252,7 @@ services:
       PORT: 4004
       NATS_URL: nats://nats:4222
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
-      JWT_SECRET: ${JWT_SECRET:-nudge-dev-secret-change-in-prod}
+      JWT_SECRET: ${JWT_SECRET:-motivecho-dev-secret-change-in-prod}
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
       NOTION_API_KEY: ${NOTION_API_KEY:-}
@@ -282,7 +282,7 @@ services:
       NATS_URL: nats://nats:4222
       REDIS_URL: redis://redis:6379
       RESEND_API_KEY: ${RESEND_API_KEY:-}
-      EMAIL_FROM: ${EMAIL_FROM:-Nudge <noreply@nudge.ai>}
+      EMAIL_FROM: ${EMAIL_FROM:-Motivecho <noreply@motivecho.ai>}
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
     depends_on:
       nats:

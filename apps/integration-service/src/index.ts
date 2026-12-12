@@ -1,5 +1,5 @@
 import { connect, StringCodec } from "nats";
-import { initObservability } from "@nudge/observability";
+import { initObservability } from "@motivecho/observability";
 import { env } from "./config/env.js";
 import { handleAiComplete } from "./handlers/ai-complete.handler.js";
 import { pushToNotion } from "./providers/notion.js";

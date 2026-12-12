@@ -207,7 +207,7 @@ test("RecallAiBotProvider.joinMeeting omits disallowed transcription_options", a
     const session = await provider.joinMeeting({
       meetingId: "44444444-4444-4444-8444-444444444444",
       meetingUrl: "https://meet.google.com/abc-defg-hij",
-      botName: "Nudge Notetaker",
+      botName: "Motivecho Notetaker",
       consentMessage: "Recording for notes.",
     });
 

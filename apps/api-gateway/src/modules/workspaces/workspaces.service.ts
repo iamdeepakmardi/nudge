@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { prisma, resolveWorkspaceAccess, WORKSPACE_ROLE_RANK } from "@nudge/db";
+import { prisma, resolveWorkspaceAccess, WORKSPACE_ROLE_RANK } from "@motivecho/db";
 import { AppError } from "../../core/errors.js";
 import { publishNatsEvent } from "../../core/nats.js";
 import { storageAdapter } from "../../core/storage.js";

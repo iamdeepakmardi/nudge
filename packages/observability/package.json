@@ -1,7 +1,7 @@
 {
-  "name": "@nudge/observability",
+  "name": "@motivecho/observability",
   "version": "1.0.0",
-  "description": "Shared Prometheus metrics and Pino logging for Nudge services",
+  "description": "Shared Prometheus metrics and Pino logging for Motivecho services",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {

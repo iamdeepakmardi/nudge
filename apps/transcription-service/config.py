@@ -19,13 +19,13 @@ class Settings(BaseSettings):
     GROQ_WHISPER_LANGUAGE: str = "en"
     NATS_URL: str = "nats://localhost:4222"
     MONGO_URL: str = "mongodb://localhost:27017"
-    MONGO_DB: str = "nudge"
+    MONGO_DB: str = "motivecho"
     DATABASE_URL: str = ""
     AWS_ENDPOINT_URL: str = "http://localhost:4566"
     AWS_ACCESS_KEY_ID: str = "test"
     AWS_SECRET_ACCESS_KEY: str = "test"
     AWS_DEFAULT_REGION: str = "us-east-1"
-    S3_RECORDINGS_BUCKET: str = "nudge-recordings"
+    S3_RECORDINGS_BUCKET: str = "motivecho-recordings"
 
 
 settings = Settings()
@@ -36,7 +36,7 @@ HTTP_REQUEST_DURATION = Histogram(
     ["service", "method", "path", "status"],
 )
 PERSISTENCE_ERRORS_TOTAL = Counter(
-    "nudge_errors_total",
+    "motivecho_errors_total",
     "Total captured errors by service and type",
     ["service", "type"],
 )

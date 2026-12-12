@@ -1,7 +1,7 @@
 import { Queue, Worker } from "bullmq";
 import type { Logger } from "pino";
 import client from "prom-client";
-import { prisma } from "@nudge/db";
+import { prisma } from "@motivecho/db";
 import { env } from "../../core/env.js";
 import { initRedis, isRedisReady } from "../../core/redis.js";
 import { checkUserQuota } from "../billing/billing.service.js";

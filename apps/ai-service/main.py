@@ -20,7 +20,7 @@ HTTP_REQUEST_DURATION = Histogram(
     ["service", "method", "path", "status"],
 )
 ERRORS_TOTAL = Counter(
-    "nudge_errors_total",
+    "motivecho_errors_total",
     "Total captured errors by service and type",
     ["service", "type"],
 )
@@ -33,7 +33,7 @@ async def lifespan(_app: FastAPI):
     task.cancel()
 
 
-app = FastAPI(title="Nudge AI Pipeline Service", lifespan=lifespan)
+app = FastAPI(title="Motivecho AI Pipeline Service", lifespan=lifespan)
 
 
 @app.middleware("http")

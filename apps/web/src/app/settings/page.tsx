@@ -92,7 +92,7 @@ function SettingsContent() {
   const exchangedCodeRef = useRef<string | null>(null);
 
   useEffect(() => {
-    const token = localStorage.getItem("nudge_token");
+    const token = localStorage.getItem("motivecho_token");
     if (!token) return;
 
     const code = searchParams.get("code");
@@ -103,14 +103,14 @@ function SettingsContent() {
       if (exchangedCodeRef.current === code) return;
       exchangedCodeRef.current = code;
 
-      const codeVerifier = sessionStorage.getItem("nudge_pkce_verifier") ?? undefined;
-      const storedState = sessionStorage.getItem("nudge_oauth_state") ?? undefined;
+      const codeVerifier = sessionStorage.getItem("motivecho_pkce_verifier") ?? undefined;
+      const storedState = sessionStorage.getItem("motivecho_oauth_state") ?? undefined;
       if (storedState && urlState && storedState !== urlState) {
         queueMicrotask(() => {
           setStatusMsg({ type: "error", text: "OAuth state mismatch. Please try connecting again." });
         });
-        sessionStorage.removeItem("nudge_pkce_verifier");
-        sessionStorage.removeItem("nudge_oauth_state");
+        sessionStorage.removeItem("motivecho_pkce_verifier");
+        sessionStorage.removeItem("motivecho_oauth_state");
         router.replace("/settings");
         return;
       }
@@ -133,8 +133,8 @@ function SettingsContent() {
         })
         .finally(() => {
           setExchangingCalendar(false);
-          sessionStorage.removeItem("nudge_pkce_verifier");
-          sessionStorage.removeItem("nudge_oauth_state");
+          sessionStorage.removeItem("motivecho_pkce_verifier");
+          sessionStorage.removeItem("motivecho_oauth_state");
           router.replace("/settings");
         });
     } else if (calendarParam === "connected") {

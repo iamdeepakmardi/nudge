@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import type { IncomingHttpHeaders } from "node:http";
-import type { BotStatus } from "@nudge/types";
+import type { BotStatus } from "@motivecho/types";
 
 export interface RecallWebhookEvent {
   event?: string;

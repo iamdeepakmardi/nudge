@@ -5,7 +5,7 @@ import (
 	"errors"
 	"time"
 
-	"github.com/nudge/billing-service/internal/plans"
+	"github.com/motivecho/billing-service/internal/plans"
 )
 
 var ErrUserNotFound = errors.New("user not found")
@@ -109,7 +109,7 @@ func (s *Store) UpsertSubscription(userID, customerID, plan, status string) (*Bi
 		if _, err := tx.Exec(`
 			INSERT INTO "Invoice" ("id", "userId", "subscriptionId", "amountCents", "currency", "status", "description", "createdAt")
 			VALUES (gen_random_uuid()::text, $1, $2, $3, 'USD', 'paid', $4, NOW())
-		`, userID, sub.ID, amount, "Nudge "+plan+" subscription"); err != nil {
+		`, userID, sub.ID, amount, "Motivecho "+plan+" subscription"); err != nil {
 			return nil, err
 		}
 	}

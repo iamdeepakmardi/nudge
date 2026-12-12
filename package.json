@@ -1,11 +1,11 @@
 {
-  "name": "nudge",
+  "name": "motivecho",
   "version": "1.0.0",
   "description": "",
   "main": "index.js",
   "scripts": {
     "build": "pnpm -r build",
-    "test": "pnpm --filter @nudge/types test && pnpm --filter api-gateway test && pnpm --filter bot-service test && pnpm --filter streaming-gateway test && pnpm --filter integration-service test && pnpm --filter notification-service test",
+    "test": "pnpm --filter @motivecho/types test && pnpm --filter api-gateway test && pnpm --filter bot-service test && pnpm --filter streaming-gateway test && pnpm --filter integration-service test && pnpm --filter notification-service test",
     "test:python": "apps/ai-service/.venv/bin/python -m unittest discover -s apps/ai-service/tests -p 'test_*.py' && apps/ai-service/.venv/bin/python -m unittest discover -s apps/ai-service -p 'test_main.py' && apps/transcription-service/.venv/bin/python -m unittest discover -s apps/transcription-service/tests -p 'test_*.py' && apps/transcription-service/.venv/bin/python -m unittest discover -s apps/transcription-service -p 'test_main.py'",
     "test:all": "pnpm test && pnpm test:python"
   },

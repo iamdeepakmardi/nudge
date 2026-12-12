@@ -1,7 +1,7 @@
 import type { NatsConnection } from "nats";
 import { StringCodec } from "nats";
 import type { Logger } from "pino";
-import type { BotStatusPayload } from "@nudge/types";
+import type { BotStatusPayload } from "@motivecho/types";
 import { env } from "../config/env.js";
 import type { BotProvider, BotSessionInfo } from "../providers/bot-provider.js";
 import { type BotRepository, PrismaBotRepository } from "./bot-repository.js";

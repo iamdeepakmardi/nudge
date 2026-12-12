@@ -1,4 +1,4 @@
-import { prisma, resolveMeetingAccess } from "@nudge/db";
+import { prisma, resolveMeetingAccess } from "@motivecho/db";
 import { invalidateMeetingDetailCache } from "../../core/cache.js";
 import { AppError } from "../../core/errors.js";
 import { publishNatsEvent } from "../../core/nats.js";

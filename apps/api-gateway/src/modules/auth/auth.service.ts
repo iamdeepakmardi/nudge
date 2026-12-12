@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import bcrypt from "bcryptjs";
-import { prisma } from "@nudge/db";
+import { prisma } from "@motivecho/db";
 import { AppError } from "../../core/errors.js";
 import { publishNatsEvent } from "../../core/nats.js";
 import { storageAdapter } from "../../core/storage.js";

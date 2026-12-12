@@ -11,9 +11,9 @@ COPY packages/types packages/types
 COPY packages/db packages/db
 COPY packages/observability packages/observability
 COPY apps/bot-service apps/bot-service
-RUN pnpm --filter @nudge/types build \
-  && pnpm --filter @nudge/observability build \
-  && pnpm --filter @nudge/db exec prisma generate \
+RUN pnpm --filter @motivecho/types build \
+  && pnpm --filter @motivecho/observability build \
+  && pnpm --filter @motivecho/db exec prisma generate \
   && pnpm --filter bot-service build
 
 FROM node:22-alpine

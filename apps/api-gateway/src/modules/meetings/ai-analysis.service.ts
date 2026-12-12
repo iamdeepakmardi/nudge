@@ -1,4 +1,4 @@
-import { prisma } from "@nudge/db";
+import { prisma } from "@motivecho/db";
 import { invalidateMeetingDetailCache } from "../../core/cache.js";
 import { env } from "../../core/env.js";
 import type { TranscriptSegmentDto } from "./transcription.service.js";

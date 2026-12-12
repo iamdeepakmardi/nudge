@@ -4,7 +4,7 @@ import (
 	"database/sql"
 	"errors"
 
-	"github.com/nudge/billing-service/internal/plans"
+	"github.com/motivecho/billing-service/internal/plans"
 )
 
 func (s *Store) ListInvoices(userID string) ([]Invoice, error) {

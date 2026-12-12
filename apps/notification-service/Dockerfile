@@ -19,7 +19,7 @@ RUN pnpm install --frozen-lockfile
 FROM deps AS builder
 COPY packages/observability ./packages/observability
 COPY apps/notification-service ./apps/notification-service
-RUN pnpm --filter @nudge/observability build \
+RUN pnpm --filter @motivecho/observability build \
   && PATH="/app/packages/types/node_modules/.bin:$PATH" pnpm --filter notification-service build
 
 FROM node:22-alpine AS runner

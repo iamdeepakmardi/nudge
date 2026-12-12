@@ -1,4 +1,4 @@
-# 🎙️ Nudge — AI Meeting Intelligence SaaS
+# 🎙️ Motivecho — AI Meeting Intelligence SaaS
 ### *Modeled after Fireflies.ai ($14M raised, 500k users) · Fathom · Otter.ai*
 
 > [!IMPORTANT]
@@ -7,15 +7,15 @@
 
 ---
 
-see [NudgeAI-Meeting-Intelligence.md](file;file:///Users/deepakmardi/dev/nudge/NudgeAI-Meeting-Intelligence.md) the goal is to teach me all the technologies and make me interview ready while documenting and while building this  
+see [MotivechoAI-Meeting-Intelligence.md](file;file:///Users/deepakmardi/dev/motivecho/MotivechoAI-Meeting-Intelligence.md) the goal is to teach me all the technologies and make me interview ready while documenting and while building this  
 
 ## The Pitch (for your resume & interviews)
 
-> *"Built Nudge — a full-stack AI meeting intelligence SaaS where a bot joins Zoom/Google Meet calls, streams audio in real-time, transcribes speech with Deepgram, and runs an LLM pipeline to extract summaries, action items, and decisions. Engineered across 8 microservices: a Go billing service, Python AI pipeline & transcription services, Node.js event bus, real-time WebSocket gateway, and a Next.js dashboard — running in Docker Compose with Floci S3, Supabase Postgres, MongoDB, Redis, NATS, and Prometheus + Grafana observability."*
+> *"Built Motivecho — a full-stack AI meeting intelligence SaaS where a bot joins Zoom/Google Meet calls, streams audio in real-time, transcribes speech with Deepgram, and runs an LLM pipeline to extract summaries, action items, and decisions. Engineered across 8 microservices: a Go billing service, Python AI pipeline & transcription services, Node.js event bus, real-time WebSocket gateway, and a Next.js dashboard — running in Docker Compose with Floci S3, Supabase Postgres, MongoDB, Redis, NATS, and Prometheus + Grafana observability."*
 
 ---
 
-## What Nudge Does
+## What Motivecho Does
 
 | Feature | Description |
 |---|---|
@@ -137,7 +137,7 @@ flowchart TD
 ## Monorepo Structure
 
 ```
-nudge/
+motivecho/
 ├── apps/
 │   ├── web/                     # Next.js 16 (Phase 2, 11)
 │   ├── api-gateway/             # Express (Phase 4)
@@ -438,7 +438,7 @@ nudge/
 ```
 1. 📖  "Start Phase N" → I explain the concept (no code yet)
 2. ❓  You ask questions until it clicks
-3. 🏗️  We spec exactly what we're building in Nudge
+3. 🏗️  We spec exactly what we're building in Motivecho
 4. 🛠️  Always use official CLI tools to initialize anything (pnpm init, npx tsc --init, create-next-app, etc.)
 5. 🤖  AI writes the code — you read every line
 6. 🔧  You run it, break it, ask "why does this work?"

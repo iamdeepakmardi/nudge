@@ -6,7 +6,7 @@ import {
   encryptSecret,
   prisma,
   resolveWorkspaceAccess,
-} from "@nudge/db";
+} from "@motivecho/db";
 import { AppError } from "../../core/errors.js";
 import {
   IntegrationProviderSchema,
@@ -234,7 +234,7 @@ export async function testIntegration(
         const resp = await fetch(safeUrl, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ text: "Nudge test webhook: integration connected successfully." }),
+          body: JSON.stringify({ text: "Motivecho test webhook: integration connected successfully." }),
           redirect: "error",
           signal: AbortSignal.timeout(10_000),
         });

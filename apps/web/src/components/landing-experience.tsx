@@ -117,7 +117,7 @@ function LandingContent() {
             <span className="h-8 w-8 rounded-lg bg-orange-600 text-white flex items-center justify-center shadow-xs">
               <Mic className="h-4 w-4" />
             </span>
-            <span>Nudge</span>
+            <span>Motivecho</span>
           </button>
           <LandingNav />
         </div>
@@ -136,7 +136,7 @@ function LandingContent() {
           </h1>
 
           <p className="text-stone-600 text-base sm:text-lg max-w-xl mb-9 leading-relaxed">
-            Nudge joins your Zoom and Google Meet calls, transcribes speech in real time, and
+            Motivecho joins your Zoom and Google Meet calls, transcribes speech in real time, and
             distills decisions and action items automatically.
           </p>
 
@@ -240,7 +240,7 @@ function LandingContent() {
                 Ready to skip the note-taking?
               </h2>
               <p className="text-sm sm:text-base text-stone-600 max-w-md mx-auto mb-7">
-                Connect your calendar in under a minute and let Nudge handle the rest.
+                Connect your calendar in under a minute and let Motivecho handle the rest.
               </p>
               <Link
                 href="/signup"
@@ -256,7 +256,7 @@ function LandingContent() {
 
       <footer className="border-t border-stone-200/80 bg-stone-50/60">
         <div className="max-w-5xl mx-auto px-6 py-6 flex items-center justify-between text-xs text-stone-500">
-          <span>Nudge — Meeting Intelligence</span>
+          <span>Motivecho — Meeting Intelligence</span>
           <button
             type="button"
             onClick={() => lenis?.scrollTo(0)}

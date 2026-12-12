@@ -5,4 +5,4 @@
 - **Structured Output (`MeetingAnalysis`)**: Uses Pydantic + `client.beta.chat.completions.parse` so the LLM always returns valid `{ summary, decisions, action_items }`.
 
 ## 2. What We Built
-- [apps/ai-service/main.py](file:///Users/deepakmardi/dev/nudge/apps/ai-service/main.py) — FastAPI service on port `5002` with `GET /health` and `POST /analyze`.
+- [apps/ai-service/main.py](file:///Users/deepakmardi/dev/motivecho/apps/ai-service/main.py) — FastAPI service on port `5002` with `GET /health` and `POST /analyze`.

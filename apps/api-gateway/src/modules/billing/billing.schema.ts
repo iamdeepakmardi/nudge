@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { PlanSchema } from "@nudge/types";
+import { PlanSchema } from "@motivecho/types";
 
 export const CheckoutSchema = z.object({
   plan: PlanSchema,

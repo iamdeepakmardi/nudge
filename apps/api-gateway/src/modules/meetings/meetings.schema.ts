@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { MeetingStatusSchema } from "@nudge/types";
+import { MeetingStatusSchema } from "@motivecho/types";
 
 export const CreateMeetingSchema = z.object({
   title: z.string().min(1, "Title is required"),

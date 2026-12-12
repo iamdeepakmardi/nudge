@@ -1,4 +1,4 @@
-import { resolveMeetingAccess, resolveWorkspaceAccess } from "@nudge/db";
+import { resolveMeetingAccess, resolveWorkspaceAccess } from "@motivecho/db";
 import {
   getCachedMeetingDetail,
   invalidateMeetingDetailCache,

@@ -10,7 +10,7 @@ const EnvSchema = z.object({
   INTERNAL_SERVICE_SECRET: z.string().default(""),
   TRANSCRIPTION_SERVICE_URL: z.string().default("http://localhost:5001"),
   AI_SERVICE_URL: z.string().default("http://localhost:5002"),
-  BOT_DEFAULT_NAME: z.string().default("Nudge Notetaker"),
+  BOT_DEFAULT_NAME: z.string().default("Motivecho Notetaker"),
 });
 
 export const env = EnvSchema.parse(process.env);

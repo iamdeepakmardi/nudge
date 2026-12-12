@@ -25,7 +25,7 @@ ARG NEXT_PUBLIC_TRANSCRIPTION_WS_URL=ws://localhost:5001
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 ENV NEXT_PUBLIC_WS_URL=$NEXT_PUBLIC_WS_URL
 ENV NEXT_PUBLIC_TRANSCRIPTION_WS_URL=$NEXT_PUBLIC_TRANSCRIPTION_WS_URL
-RUN pnpm --filter @nudge/types build && pnpm --filter web build
+RUN pnpm --filter @motivecho/types build && pnpm --filter web build
 
 FROM node:22-alpine AS runner
 WORKDIR /app

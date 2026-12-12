@@ -36,7 +36,7 @@ const WorkspaceContext = createContext<WorkspaceContextValue>({
   loading: true,
 });
 
-const STORAGE_KEY = "nudge_active_workspace_id";
+const STORAGE_KEY = "motivecho_active_workspace_id";
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const { data, isLoading, refetch } = useWorkspacesQuery();

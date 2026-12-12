@@ -11,10 +11,10 @@ import (
 	"net/url"
 	"sync/atomic"
 
-	"github.com/nudge/billing-service/internal/config"
-	"github.com/nudge/billing-service/internal/db"
-	"github.com/nudge/billing-service/internal/dodo"
-	"github.com/nudge/billing-service/internal/plans"
+	"github.com/motivecho/billing-service/internal/config"
+	"github.com/motivecho/billing-service/internal/db"
+	"github.com/motivecho/billing-service/internal/dodo"
+	"github.com/motivecho/billing-service/internal/plans"
 )
 
 type Handler struct {

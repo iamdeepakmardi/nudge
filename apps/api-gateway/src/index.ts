@@ -1,5 +1,5 @@
-import { ensureFullTextIndexes } from "@nudge/db";
-import { initObservability } from "@nudge/observability";
+import { ensureFullTextIndexes } from "@motivecho/db";
+import { initObservability } from "@motivecho/observability";
 import { createApp } from "./core/app.js";
 import { env } from "./core/env.js";
 import { closeNats, initNats } from "./core/nats.js";

@@ -5,4 +5,4 @@
 - **Backpressure**: Checking `ws.bufferedAmount` prevents slow clients from exhausting server memory; interim (`isFinal: false`) chunks are dropped when a client's buffer exceeds 64KB.
 
 ## 2. What We Built
-- [apps/streaming-gateway/src/index.ts](file:///Users/deepakmardi/dev/nudge/apps/streaming-gateway/src/index.ts) — WebSocket server on port `4001` grouping clients by `meetingId`, subscribing to NATS `transcript.chunk`, and broadcasting with backpressure protection.
+- [apps/streaming-gateway/src/index.ts](file:///Users/deepakmardi/dev/motivecho/apps/streaming-gateway/src/index.ts) — WebSocket server on port `4001` grouping clients by `meetingId`, subscribing to NATS `transcript.chunk`, and broadcasting with backpressure protection.

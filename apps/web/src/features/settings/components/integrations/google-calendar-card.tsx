@@ -22,8 +22,8 @@ export function GoogleCalendarCard({ connected, onStatus }: GoogleCalendarCardPr
     setConnecting(true);
     try {
       const data = await calendarApi.authUrl();
-      if (data.codeVerifier) sessionStorage.setItem("nudge_pkce_verifier", data.codeVerifier);
-      if (data.state) sessionStorage.setItem("nudge_oauth_state", data.state);
+      if (data.codeVerifier) sessionStorage.setItem("motivecho_pkce_verifier", data.codeVerifier);
+      if (data.state) sessionStorage.setItem("motivecho_oauth_state", data.state);
       if (data.url) {
         if (!isSafeRedirectUrl(data.url)) {
           onStatus("Invalid Google Calendar authorization URL.");

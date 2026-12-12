@@ -8,6 +8,6 @@
 - **Monorepo (`pnpm workspaces`)**: Links `packages/*` into `apps/*` via `workspace:*` so shared contracts stay in sync.
 
 ## 2. What We Built
-- [pnpm-workspace.yaml](file:///Users/deepakmardi/dev/nudge/pnpm-workspace.yaml)
-- [packages/types/src/index.ts](file:///Users/deepakmardi/dev/nudge/packages/types/src/index.ts) — `UserSchema`, `MeetingSchema`, `TranscriptSegmentSchema`, `NATSEventSchema`
+- [pnpm-workspace.yaml](file:///Users/deepakmardi/dev/motivecho/pnpm-workspace.yaml)
+- [packages/types/src/index.ts](file:///Users/deepakmardi/dev/motivecho/packages/types/src/index.ts) — `UserSchema`, `MeetingSchema`, `TranscriptSegmentSchema`, `NATSEventSchema`
 - Root `pnpm build` (`pnpm -r build`) compiling all workspace packages.

@@ -34,19 +34,19 @@ export function isSafeRedirectUrl(rawUrl: string): boolean {
 }
 
 export function saveAuthTokens(token: string, refreshToken?: string) {
-  localStorage.setItem("nudge_token", token);
+  localStorage.setItem("motivecho_token", token);
   if (refreshToken) {
-    localStorage.setItem("nudge_refresh_token", refreshToken);
+    localStorage.setItem("motivecho_refresh_token", refreshToken);
   }
   const secure = typeof window !== "undefined" && window.location.protocol === "https:" ? "; Secure" : "";
-  document.cookie = `nudge_token=${encodeURIComponent(token)}; path=/; max-age=${7 * 24 * 3600}; SameSite=Lax${secure}`;
+  document.cookie = `motivecho_token=${encodeURIComponent(token)}; path=/; max-age=${7 * 24 * 3600}; SameSite=Lax${secure}`;
 }
 
 export function clearAuthTokens() {
-  localStorage.removeItem("nudge_token");
-  localStorage.removeItem("nudge_refresh_token");
+  localStorage.removeItem("motivecho_token");
+  localStorage.removeItem("motivecho_refresh_token");
   const secure = typeof window !== "undefined" && window.location.protocol === "https:" ? "; Secure" : "";
-  document.cookie = `nudge_token=; path=/; max-age=0; SameSite=Lax${secure}`;
+  document.cookie = `motivecho_token=; path=/; max-age=0; SameSite=Lax${secure}`;
 }
 
 let refreshPromise: Promise<string | null> | null = null;
@@ -55,7 +55,7 @@ export async function refreshAccessToken(): Promise<string | null> {
   if (typeof window === "undefined") return null;
   if (refreshPromise) return refreshPromise;
 
-  const refreshToken = localStorage.getItem("nudge_refresh_token");
+  const refreshToken = localStorage.getItem("motivecho_refresh_token");
   if (!refreshToken) {
     clearAuthTokens();
     return null;
@@ -90,7 +90,7 @@ export async function refreshAccessToken(): Promise<string | null> {
 }
 
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  const token = typeof window !== "undefined" ? localStorage.getItem("nudge_token") : null;
+  const token = typeof window !== "undefined" ? localStorage.getItem("motivecho_token") : null;
   const headers = new Headers(init.headers);
   if (token && !headers.has("Authorization")) {
     headers.set("Authorization", `Bearer ${token}`);

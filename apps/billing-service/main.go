@@ -8,9 +8,9 @@ import (
 	"time"
 
 	_ "github.com/lib/pq"
-	"github.com/nudge/billing-service/internal/config"
-	"github.com/nudge/billing-service/internal/db"
-	httpapi "github.com/nudge/billing-service/internal/http"
+	"github.com/motivecho/billing-service/internal/config"
+	"github.com/motivecho/billing-service/internal/db"
+	httpapi "github.com/motivecho/billing-service/internal/http"
 )
 
 func sanitizePostgresDSN(raw string) string {

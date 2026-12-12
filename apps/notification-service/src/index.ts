@@ -1,4 +1,4 @@
-import { initObservability } from "@nudge/observability";
+import { initObservability } from "@motivecho/observability";
 import { sendPasswordResetEmail } from "./channels/email.js";
 import { startNatsListener } from "./events/nats.listener.js";
 import { createNotificationQueue } from "./queues/notification.queue.js";

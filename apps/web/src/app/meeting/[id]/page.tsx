@@ -18,7 +18,7 @@ import { useMeetingDetail, useMeetingTranscript } from "@/features/meetings/hook
 import { WS_URL, refreshAccessToken } from "@/lib/api/client";
 import { meetingsApi } from "@/features/meetings/api";
 import { useLiveAudioCapture } from "@/features/meetings/hooks/use-live-audio";
-import type { TranscriptSegment } from "@nudge/types";
+import type { TranscriptSegment } from "@motivecho/types";
 import { ArrowLeft, Download } from "lucide-react";
 import { Skeleton } from "@/components/ui/ui";
 
@@ -110,7 +110,7 @@ function MeetingDetailContent() {
 
   useEffect(() => {
     if (!id) return;
-    const token = localStorage.getItem("nudge_token");
+    const token = localStorage.getItem("motivecho_token");
     if (!token) return;
 
     let ws: WebSocket | null = null;
@@ -120,7 +120,7 @@ function MeetingDetailContent() {
     const MAX_RETRIES = 8;
 
     async function connectWs() {
-      let currentToken = localStorage.getItem("nudge_token");
+      let currentToken = localStorage.getItem("motivecho_token");
       if (attempt > 0) {
         const refreshed = await refreshAccessToken().catch(() => null);
         if (refreshed) currentToken = refreshed;

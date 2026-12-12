@@ -3,9 +3,9 @@ import { WebSocketServer, WebSocket } from "ws";
 import { connect, StringCodec } from "nats";
 import jwt from "jsonwebtoken";
 import client from "prom-client";
-import { resolveMeetingAccess } from "@nudge/db";
-import { initObservability } from "@nudge/observability";
-import { TranscriptSegmentSchema, type TranscriptSegment } from "@nudge/types";
+import { resolveMeetingAccess } from "@motivecho/db";
+import { initObservability } from "@motivecho/observability";
+import { TranscriptSegmentSchema, type TranscriptSegment } from "@motivecho/types";
 
 const obs = initObservability({ serviceName: "streaming-gateway" });
 const logger = obs.logger;

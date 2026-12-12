@@ -4,7 +4,7 @@ import http from "node:http";
 import jwt from "jsonwebtoken";
 
 process.env.JWT_SECRET = process.env.JWT_SECRET ?? "test-secret-for-unit-tests";
-process.env.ADMIN_EMAILS = "admin@nudge.ai";
+process.env.ADMIN_EMAILS = "admin@motivecho.ai";
 process.env.INTERNAL_SERVICE_SECRET = "internal-test-secret";
 
 const { authMiddleware, requireAdminMiddleware } = await import("../dist/core/middleware/auth.js");
@@ -42,7 +42,7 @@ test("authMiddleware rejects missing or invalid Bearer token", () => {
 
 test("authMiddleware attaches decoded user on valid JWT", () => {
   const token = jwt.sign(
-    { sub: "user-1", email: "user@nudge.ai", plan: "free" },
+    { sub: "user-1", email: "user@motivecho.ai", plan: "free" },
     process.env.JWT_SECRET
   );
   const req = { headers: { authorization: `Bearer ${token}` } };
@@ -55,11 +55,11 @@ test("authMiddleware attaches decoded user on valid JWT", () => {
 
   assert.equal(nextCalled, true);
   assert.equal(req.user.sub, "user-1");
-  assert.equal(req.user.email, "user@nudge.ai");
+  assert.equal(req.user.email, "user@motivecho.ai");
 });
 
 test("requireAdminMiddleware rejects non-admin user with 403", () => {
-  const req = { user: { sub: "user-1", email: "regular@nudge.ai", plan: "pro" } };
+  const req = { user: { sub: "user-1", email: "regular@motivecho.ai", plan: "pro" } };
   const res = createMockRes();
   let nextCalled = false;
 
@@ -74,7 +74,7 @@ test("requireAdminMiddleware rejects non-admin user with 403", () => {
 test("requireAdminMiddleware allows user with admin role or ADMIN_EMAILS match", () => {
   let nextCalled = false;
   requireAdminMiddleware(
-    { user: { sub: "u-admin", email: "other@nudge.ai", plan: "team", role: "admin" } },
+    { user: { sub: "u-admin", email: "other@motivecho.ai", plan: "team", role: "admin" } },
     createMockRes(),
     () => {
       nextCalled = true;
@@ -84,7 +84,7 @@ test("requireAdminMiddleware allows user with admin role or ADMIN_EMAILS match",
 
   nextCalled = false;
   requireAdminMiddleware(
-    { user: { sub: "u-email-admin", email: "ADMIN@NUDGE.AI", plan: "team" } },
+    { user: { sub: "u-email-admin", email: "ADMIN@MOTIVECHO.AI", plan: "team" } },
     createMockRes(),
     () => {
       nextCalled = true;
@@ -113,7 +113,7 @@ test("createApp protects /admin/queues with 401 and 403", async () => {
 
     // Non-admin user
     const userToken = jwt.sign(
-      { sub: "u-1", email: "user@nudge.ai", plan: "free" },
+      { sub: "u-1", email: "user@motivecho.ai", plan: "free" },
       process.env.JWT_SECRET
     );
     const forbiddenRes = await fetch(`http://127.0.0.1:${port}/admin/queues`, {
@@ -123,7 +123,7 @@ test("createApp protects /admin/queues with 401 and 403", async () => {
 
     // Admin user (Bull Board not mounted -> 503)
     const adminToken = jwt.sign(
-      { sub: "u-2", email: "admin@nudge.ai", plan: "team" },
+      { sub: "u-2", email: "admin@motivecho.ai", plan: "team" },
       process.env.JWT_SECRET
     );
     const adminRes = await fetch(`http://127.0.0.1:${port}/admin/queues`, {

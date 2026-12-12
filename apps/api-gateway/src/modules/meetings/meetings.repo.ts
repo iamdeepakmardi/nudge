@@ -1,4 +1,4 @@
-import { prisma } from "@nudge/db";
+import { prisma } from "@motivecho/db";
 import { AppError } from "../../core/errors.js";
 import type { CreateMeetingInput, UpdateMeetingInput } from "./meetings.schema.js";
 

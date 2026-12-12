@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/nudge/billing-service/internal/config"
-	"github.com/nudge/billing-service/internal/db"
+	"github.com/motivecho/billing-service/internal/config"
+	"github.com/motivecho/billing-service/internal/db"
 )
 
 func TestHealthAndMetrics(t *testing.T) {

@@ -22,7 +22,7 @@ test("email channel throws on non-OK Resend response so BullMQ retries", async (
       () =>
         sendDigestEmail({
           meetingId: "m-1",
-          recipientEmail: "alex@nudge.ai",
+          recipientEmail: "alex@motivecho.ai",
           summary: "Summary",
         }),
       /Resend API error \(429\)/
@@ -30,26 +30,26 @@ test("email channel throws on non-OK Resend response so BullMQ retries", async (
     await assert.rejects(
       () =>
         sendPasswordResetEmail({
-          email: "alex@nudge.ai",
-          resetUrl: "https://app.nudge.ai/reset?t=1",
+          email: "alex@motivecho.ai",
+          resetUrl: "https://app.motivecho.ai/reset?t=1",
         }),
       /Resend API error \(429\)/
     );
     await assert.rejects(
       () =>
         sendEmailVerificationEmail({
-          email: "alex@nudge.ai",
-          verifyUrl: "https://app.nudge.ai/verify?t=1",
+          email: "alex@motivecho.ai",
+          verifyUrl: "https://app.motivecho.ai/verify?t=1",
         }),
       /Resend API error \(429\)/
     );
     await assert.rejects(
       () =>
         sendWorkspaceInviteEmail({
-          email: "alex@nudge.ai",
+          email: "alex@motivecho.ai",
           workspaceName: "Acme",
           inviterName: "Sam",
-          inviteUrl: "https://app.nudge.ai/signup?invite=1",
+          inviteUrl: "https://app.motivecho.ai/signup?invite=1",
         }),
       /Resend API error \(429\)/
     );
@@ -57,7 +57,7 @@ test("email channel throws on non-OK Resend response so BullMQ retries", async (
       () =>
         sendActionItemAssignedEmail({
           meetingId: "m-1",
-          assigneeEmail: "alex@nudge.ai",
+          assigneeEmail: "alex@motivecho.ai",
           task: "Send notes",
           meetingTitle: "Weekly Sync",
         }),
@@ -75,7 +75,7 @@ test("email channel returns true on HTTP 200", async () => {
   try {
     const ok = await sendDigestEmail({
       meetingId: "m-1",
-      recipientEmail: "alex@nudge.ai",
+      recipientEmail: "alex@motivecho.ai",
       summary: "Summary",
     });
     assert.equal(ok, true);

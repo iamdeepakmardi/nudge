@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useRenameSpeaker, useUpdateTranscriptSegment } from "../hooks/use-meetings";
 import { ApiError } from "@/lib/api/client";
 import { meetingsApi } from "../api";
-import type { TranscriptSegment } from "@nudge/types";
+import type { TranscriptSegment } from "@motivecho/types";
 import { Check, Download, Pencil, Search, X } from "lucide-react";
 import { Skeleton, Spinner } from "@/components/ui/ui";
 import { formatTimeMs } from "../types";

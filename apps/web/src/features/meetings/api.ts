@@ -8,7 +8,7 @@ import type {
   SeriesOccurrence,
   WorkspaceRole,
 } from "./types";
-import type { TranscriptSegment } from "@nudge/types";
+import type { TranscriptSegment } from "@motivecho/types";
 
 export interface ListMeetingsParams {
   q?: string;

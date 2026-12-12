@@ -1,4 +1,4 @@
-# Nudge Agent Rules
+# Motivecho Agent Rules
 
 ## Mandatory Testing Policy
 Every new feature, API route, background worker, or bugfix **must** include automated tests before the task is considered complete.

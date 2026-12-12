@@ -173,7 +173,7 @@ export function IntegrationsSettingsTab({
           <div>
             <h2 className="text-sm font-semibold text-stone-900">Personal Account</h2>
             <p className="text-xs text-stone-500">
-              Synced to your Nudge user account across all workspaces.
+              Synced to your Motivecho user account across all workspaces.
             </p>
           </div>
           <Badge variant="stone">Personal</Badge>

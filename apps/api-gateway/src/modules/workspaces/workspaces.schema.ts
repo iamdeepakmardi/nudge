@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { AutoJoinRuleSchema } from "@nudge/types";
+import { AutoJoinRuleSchema } from "@motivecho/types";
 
 export const CreateWorkspaceSchema = z.object({
   name: z.string().trim().min(1, "Workspace name is required").max(80),

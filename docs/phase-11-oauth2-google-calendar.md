@@ -5,4 +5,4 @@
 - **Calendar Sync**: Queries `calendars/primary/events` and filters events with video links (`hangoutLink`) for auto-join scheduling.
 
 ## 2. What We Built
-- [apps/api-gateway/src/routes/calendar.ts](file:///Users/deepakmardi/dev/nudge/apps/api-gateway/src/routes/calendar.ts) — `GET /api/calendar/auth-url` and `GET /api/calendar/events`.
+- [apps/api-gateway/src/routes/calendar.ts](file:///Users/deepakmardi/dev/motivecho/apps/api-gateway/src/routes/calendar.ts) — `GET /api/calendar/auth-url` and `GET /api/calendar/events`.

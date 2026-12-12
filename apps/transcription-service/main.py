@@ -30,7 +30,7 @@ from db_sync import (
 from providers import infer_media_ext as _infer_media_ext, transcribe_audio_bytes
 from ws_live import handle_ws_transcribe_live
 
-app = FastAPI(title="Nudge Transcription Service")
+app = FastAPI(title="Motivecho Transcription Service")
 
 
 MAX_AUDIO_BYTES = 200 * 1024 * 1024  # 200 MB

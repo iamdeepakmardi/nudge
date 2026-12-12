@@ -13,7 +13,7 @@
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@nudge/observability": "workspace:*",
+    "@motivecho/observability": "workspace:*",
     "bullmq": "^6.7.10",
     "ioredis": "^6.1.0",
     "nats": "^2.29.3",

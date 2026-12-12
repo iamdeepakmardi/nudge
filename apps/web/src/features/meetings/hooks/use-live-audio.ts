@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { TranscriptSegment } from "@nudge/types";
+import type { TranscriptSegment } from "@motivecho/types";
 import { ApiError, TRANSCRIPTION_WS_URL } from "@/lib/api/client";
 import { meetingsApi } from "../api";
 
@@ -102,7 +102,7 @@ export function useLiveAudioCapture(
     setMicError(null);
 
     try {
-      const token = typeof window !== "undefined" ? localStorage.getItem("nudge_token") : null;
+      const token = typeof window !== "undefined" ? localStorage.getItem("motivecho_token") : null;
       if (!token) {
         setMicError("Authentication required to stream audio");
         return;

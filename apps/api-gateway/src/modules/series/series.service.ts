@@ -1,4 +1,4 @@
-import { prisma, resolveMeetingAccess, resolveWorkspaceAccess } from "@nudge/db";
+import { prisma, resolveMeetingAccess, resolveWorkspaceAccess } from "@motivecho/db";
 import { invalidateMeetingDetailCache } from "../../core/cache.js";
 import { AppError } from "../../core/errors.js";
 import { checkUserQuota } from "../billing/billing.service.js";

@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
-import { prisma } from "@nudge/db";
+import { prisma } from "@motivecho/db";
 import { env } from "../../core/env.js";
 import { publishNatsEvent } from "../../core/nats.js";
 

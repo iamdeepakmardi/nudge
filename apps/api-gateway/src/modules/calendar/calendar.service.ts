@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { prisma } from "@nudge/db";
+import { prisma } from "@motivecho/db";
 import { signOAuthState, verifyOAuthState } from "../../core/crypto.js";
 import { AppError } from "../../core/errors.js";
 import {

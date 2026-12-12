@@ -1,8 +1,8 @@
 package db
 
 import (
-	"github.com/nudge/billing-service/internal/dodo"
-	"github.com/nudge/billing-service/internal/plans"
+	"github.com/motivecho/billing-service/internal/dodo"
+	"github.com/motivecho/billing-service/internal/plans"
 )
 
 // ProcessWebhookEvent atomically records the webhook ID and applies the subscription update.

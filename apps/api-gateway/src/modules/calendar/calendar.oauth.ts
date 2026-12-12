@@ -1,4 +1,4 @@
-import { prisma } from "@nudge/db";
+import { prisma } from "@motivecho/db";
 import { decryptToken, encryptToken } from "../../core/crypto.js";
 
 const VIDEO_LINK_REGEX =

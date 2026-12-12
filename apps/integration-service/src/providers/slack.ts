@@ -47,7 +47,7 @@ export async function pushToSlack(payload: AiCompletePayload): Promise<boolean> 
     .map((i) => `• ${i.task ?? ""} (${i.owner ?? "Team"}${i.deadline ? ` — ${i.deadline}` : ""})`)
     .join("\n");
 
-  const text = `*Nudge Summary (${payload.title ?? payload.meetingId})*\n${payload.summary ?? "Summary ready in Nudge."}${
+  const text = `*Motivecho Summary (${payload.title ?? payload.meetingId})*\n${payload.summary ?? "Summary ready in Motivecho."}${
     itemsText ? `\n\n*Action Items*\n${itemsText}` : ""
   }`;
 

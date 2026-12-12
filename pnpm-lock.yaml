@@ -199,13 +199,13 @@ importers:
       '@bull-board/express':
         specifier: ^9.14.0
         version: 9.14.0(bullmq@6.7.10(ioredis@6.1.0(supports-color@7.2.0))(pg@8.23.1))(supports-color@7.2.0)(typescript@7.0.2)
-      '@nudge/db':
+      '@motivecho/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@nudge/observability':
+      '@motivecho/observability':
         specifier: workspace:*
         version: link:../../packages/observability
-      '@nudge/types':
+      '@motivecho/types':
         specifier: workspace:*
         version: link:../../packages/types
       bcryptjs:
@@ -263,13 +263,13 @@ importers:
 
   apps/bot-service:
     dependencies:
-      '@nudge/db':
+      '@motivecho/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@nudge/observability':
+      '@motivecho/observability':
         specifier: workspace:*
         version: link:../../packages/observability
-      '@nudge/types':
+      '@motivecho/types':
         specifier: workspace:*
         version: link:../../packages/types
       express:
@@ -300,10 +300,10 @@ importers:
 
   apps/integration-service:
     dependencies:
-      '@nudge/db':
+      '@motivecho/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@nudge/observability':
+      '@motivecho/observability':
         specifier: workspace:*
         version: link:../../packages/observability
       nats:
@@ -315,7 +315,7 @@ importers:
 
   apps/notification-service:
     dependencies:
-      '@nudge/observability':
+      '@motivecho/observability':
         specifier: workspace:*
         version: link:../../packages/observability
       bullmq:
@@ -333,13 +333,13 @@ importers:
 
   apps/streaming-gateway:
     dependencies:
-      '@nudge/db':
+      '@motivecho/db':
         specifier: workspace:*
         version: link:../../packages/db
-      '@nudge/observability':
+      '@motivecho/observability':
         specifier: workspace:*
         version: link:../../packages/observability
-      '@nudge/types':
+      '@motivecho/types':
         specifier: workspace:*
         version: link:../../packages/types
       jsonwebtoken:
@@ -379,7 +379,7 @@ importers:
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.9.0(@types/react@19.3.3)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
-      '@nudge/types':
+      '@motivecho/types':
         specifier: workspace:*
         version: link:../../packages/types
       '@tanstack/react-query':

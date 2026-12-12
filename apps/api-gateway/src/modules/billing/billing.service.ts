@@ -1,4 +1,4 @@
-import { prisma } from "@nudge/db";
+import { prisma } from "@motivecho/db";
 import { env } from "../../core/env.js";
 import { AppError } from "../../core/errors.js";
 

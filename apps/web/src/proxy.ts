@@ -5,7 +5,7 @@ const AUTH_ROUTES = ["/login", "/signup"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const token = request.cookies.get("nudge_token")?.value;
+  const token = request.cookies.get("motivecho_token")?.value;
 
   if (PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix)) && !token) {
     return NextResponse.redirect(new URL("/login", request.url));

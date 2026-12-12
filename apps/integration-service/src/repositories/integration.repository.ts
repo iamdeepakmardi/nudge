@@ -1,4 +1,4 @@
-import { decryptIntegrationConfig, decryptSecret, prisma } from "@nudge/db";
+import { decryptIntegrationConfig, decryptSecret, prisma } from "@motivecho/db";
 import { env } from "../config/env.js";
 import type { WorkspaceIntegrationConfig } from "../types.js";
 

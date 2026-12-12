@@ -1,4 +1,4 @@
-# 🎙️ Nudge — AI Meeting Intelligence Platform
+# 🎙️ Motivecho — AI Meeting Intelligence Platform
 
 > **Full-stack, event-driven AI meeting intelligence SaaS modeled after Fireflies.ai and Otter.ai.**  
 > A distributed platform where bots join Zoom and Google Meet calls, stream audio in real-time, generate live transcripts via Deepgram, and extract structured action items and executive summaries using an LLM pipeline.
@@ -7,7 +7,7 @@
 
 ## 🏗️ Architecture Overview
 
-Nudge is designed as an event-driven microservices architecture communicating via **NATS Event Streaming** and **Bull/Redis Async Job Queues**.
+Motivecho is designed as an event-driven microservices architecture communicating via **NATS Event Streaming** and **Bull/Redis Async Job Queues**.
 
 ```mermaid
 flowchart TD
@@ -93,8 +93,8 @@ flowchart TD
 
 ### 2. Installation
 ```bash
-git clone https://github.com/iamdeepakmardi/nudge.git
-cd nudge
+git clone https://github.com/iamdeepakmardi/motivecho.git
+cd motivecho
 pnpm install
 ```
 

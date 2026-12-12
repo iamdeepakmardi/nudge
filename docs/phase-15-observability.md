@@ -8,5 +8,5 @@
 - **RED Method**: Rate, Errors, Duration — the 3 metrics every service exposes.
 
 ## 2. What We Built
-- `/metrics` endpoint in [apps/api-gateway/src/index.ts](file:///Users/deepakmardi/dev/nudge/apps/api-gateway/src/index.ts) using `prom-client`.
-- [infra/prometheus/prometheus.yml](file:///Users/deepakmardi/dev/nudge/infra/prometheus/prometheus.yml) — Prometheus scrape configuration.
+- `/metrics` endpoint in [apps/api-gateway/src/index.ts](file:///Users/deepakmardi/dev/motivecho/apps/api-gateway/src/index.ts) using `prom-client`.
+- [infra/prometheus/prometheus.yml](file:///Users/deepakmardi/dev/motivecho/infra/prometheus/prometheus.yml) — Prometheus scrape configuration.

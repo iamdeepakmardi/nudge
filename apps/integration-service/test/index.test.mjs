@@ -11,7 +11,7 @@ import {
   decryptSecret,
   encryptIntegrationConfig,
   encryptSecret,
-} from "@nudge/db";
+} from "@motivecho/db";
 
 test("pushToSlack returns false when no webhook is configured", async () => {
   const ok = await pushToSlack({ meetingId: "m-1", summary: "Test" });

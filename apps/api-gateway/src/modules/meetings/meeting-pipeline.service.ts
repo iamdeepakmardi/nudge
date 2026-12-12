@@ -1,5 +1,5 @@
 import type { Request } from "express";
-import { prisma } from "@nudge/db";
+import { prisma } from "@motivecho/db";
 import { invalidateMeetingDetailCache } from "../../core/cache.js";
 import { isNatsConnected, publishNatsEvent } from "../../core/nats.js";
 import { markMeetingFailed, runAiAnalysisAndPersist } from "./ai-analysis.service.js";

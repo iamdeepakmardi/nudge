@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { prisma } from "@nudge/db";
+import { prisma } from "@motivecho/db";
 import { env } from "../../core/env.js";
 
 const SEED_MEETINGS = [
@@ -9,9 +9,9 @@ const SEED_MEETINGS = [
     aiSummary:
       "• Activation rate climbed from 38% to 46% after launching the interactive onboarding checklist.\n• Enterprise workspace SSO setup remains the primary drop-off point.\n• Team aligned on shipping simplified SAML metadata import by Friday.",
     participants: [
-      { name: "Alex Rivera", email: "alex@nudge.ai", talkPct: 42 },
-      { name: "Maya Chen", email: "maya@nudge.ai", talkPct: 35 },
-      { name: "Jordan Patel", email: "jordan@nudge.ai", talkPct: 23 },
+      { name: "Alex Rivera", email: "alex@motivecho.ai", talkPct: 42 },
+      { name: "Maya Chen", email: "maya@motivecho.ai", talkPct: 35 },
+      { name: "Jordan Patel", email: "jordan@motivecho.ai", talkPct: 23 },
     ],
     actionItems: [
       { ownerName: "Alex Rivera", task: "Simplify SAML metadata import flow", deadline: "Friday", done: false },
@@ -31,8 +31,8 @@ const SEED_MEETINGS = [
     aiSummary:
       "• Reviewed JWT rotation and workspace-scoped RBAC enforcement across API Gateway and Streaming Gateway.\n• Decided to store OAuth tokens encrypted at rest in Postgres.",
     participants: [
-      { name: "Maya Chen", email: "maya@nudge.ai", talkPct: 55 },
-      { name: "Alex Rivera", email: "alex@nudge.ai", talkPct: 45 },
+      { name: "Maya Chen", email: "maya@motivecho.ai", talkPct: 55 },
+      { name: "Alex Rivera", email: "alex@motivecho.ai", talkPct: 45 },
     ],
     actionItems: [
       { ownerName: "Maya Chen", task: "Document RBAC middleware invariants", deadline: "Wednesday", done: true },
@@ -49,7 +49,7 @@ const SEED_MEETINGS = [
     aiSummary:
       "• Acme Corp requested Slack digest formatting improvements and one-click action item completion.\n• Confirmed Dodo Billing Pro plan upgrade for 15 seats.",
     participants: [
-      { name: "Jordan Patel", email: "jordan@nudge.ai", talkPct: 60 },
+      { name: "Jordan Patel", email: "jordan@motivecho.ai", talkPct: 60 },
       { name: "Samira Khan", email: "samira@acme.com", talkPct: 40 },
     ],
     actionItems: [

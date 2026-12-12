@@ -1,5 +1,5 @@
 import type { WorkspaceRole } from "@/features/workspaces/types";
-import type { Meeting } from "@nudge/types";
+import type { Meeting } from "@motivecho/types";
 
 export const STATUSES = [
   "all",

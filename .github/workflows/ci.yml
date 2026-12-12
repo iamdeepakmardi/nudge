@@ -25,7 +25,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Generate Prisma client
-        run: pnpm --filter @nudge/db generate
+        run: pnpm --filter @motivecho/db generate
 
       - name: Lint web
         run: pnpm --filter web lint

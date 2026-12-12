@@ -1,4 +1,4 @@
-module github.com/nudge/billing-service
+module github.com/motivecho/billing-service
 
 go 1.27.4
 

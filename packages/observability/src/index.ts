@@ -95,22 +95,22 @@ export function initObservability(options: ObservabilityOptions): ServiceObserva
     });
 
   const eventsProcessed =
-    (registry.getSingleMetric("nudge_events_total") as
+    (registry.getSingleMetric("motivecho_events_total") as
       | client.Counter<"subject" | "status">
       | undefined) ??
     new client.Counter({
-      name: "nudge_events_total",
+      name: "motivecho_events_total",
       help: "Total domain events processed by service",
       labelNames: ["subject", "status"],
       registers: [registry],
     });
 
   const errorsTotal =
-    (registry.getSingleMetric("nudge_errors_total") as
+    (registry.getSingleMetric("motivecho_errors_total") as
       | client.Counter<"type">
       | undefined) ??
     new client.Counter({
-      name: "nudge_errors_total",
+      name: "motivecho_errors_total",
       help: "Total captured errors by type",
       labelNames: ["type"],
       registers: [registry],

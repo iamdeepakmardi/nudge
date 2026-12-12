@@ -28,7 +28,7 @@ test("dispatchDigest ignores encrypted v1 slackWebhookUrl and isolates partial c
     process.env.RESEND_API_KEY = "re_test_key";
     const result = await dispatchDigest({
       meetingId: "m-partial",
-      recipientEmail: "alex@nudge.ai",
+      recipientEmail: "alex@motivecho.ai",
       summary: "Digest",
       slackWebhookUrl: "https://hooks.slack.com/services/T/B/X",
     });
@@ -68,7 +68,7 @@ test("dispatchDigest throws when all enabled channels fail so BullMQ retries", a
     await assert.rejects(() =>
       dispatchDigest({
         meetingId: "m-all-fail",
-        recipientEmail: "alex@nudge.ai",
+        recipientEmail: "alex@motivecho.ai",
         summary: "Digest",
         slackWebhookUrl: "https://hooks.slack.com/services/T/B/X",
       })

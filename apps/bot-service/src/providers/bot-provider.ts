@@ -1,4 +1,4 @@
-import type { BotStatus } from "@nudge/types";
+import type { BotStatus } from "@motivecho/types";
 import { env } from "../config/env.js";
 
 export interface BotSessionInfo {

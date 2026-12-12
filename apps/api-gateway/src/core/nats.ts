@@ -1,6 +1,6 @@
 import { connect, StringCodec, type NatsConnection } from "nats";
 import type { Logger } from "pino";
-import { prisma } from "@nudge/db";
+import { prisma } from "@motivecho/db";
 import { env } from "./env.js";
 
 const sc = StringCodec();
