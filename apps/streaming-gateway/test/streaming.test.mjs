@@ -65,3 +65,51 @@ test("broadcastSegment sends final segments and drops non-final segments under b
     rooms.delete("m-bp");
   }
 });
+
+test("broadcastSegment ignores send error on closing socket", () => {
+  const mockWs = {
+    readyState: WebSocket.OPEN,
+    bufferedAmount: 0,
+    send() {
+      throw new Error("socket closed mid-send");
+    },
+  };
+  rooms.set("m-err", new Set([mockWs]));
+  try {
+    assert.doesNotThrow(() =>
+      broadcastSegment({
+        id: "seg-err",
+        meetingId: "m-err",
+        speaker: "Alex",
+        text: "hello",
+        startTimeMs: 0,
+        endTimeMs: 500,
+        confidence: 0.99,
+        isFinal: true,
+      })
+    );
+  } finally {
+    rooms.delete("m-err");
+  }
+});
+
+test("WebSocket rejects missing token or invalid JWT with close code 1008", async () => {
+  await new Promise((resolve) => server.listen(0, resolve));
+  const { port } = server.address();
+
+  try {
+    const codeMissing = await new Promise((resolve) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/?meetingId=m-1`);
+      ws.on("close", (code) => resolve(code));
+    });
+    assert.equal(codeMissing, 1008);
+
+    const codeBadJwt = await new Promise((resolve) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/?meetingId=m-1&token=not-a-jwt`);
+      ws.on("close", (code) => resolve(code));
+    });
+    assert.equal(codeBadJwt, 1008);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

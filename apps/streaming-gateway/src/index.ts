@@ -39,7 +39,7 @@ const server = http.createServer((req, res) => {
     });
 });
 
-const wss = new WebSocketServer({ server });
+const wss = new WebSocketServer({ server, maxPayload: 1024 * 1024 });
 
 wss.on("connection", async (ws, req) => {
   alive.set(ws, true);
@@ -133,7 +133,11 @@ function broadcastSegment(segment: TranscriptSegment) {
       continue;
     }
 
-    ws.send(payload);
+    try {
+      ws.send(payload);
+    } catch {
+      // ignore send errors on closing sockets
+    }
   }
 }
 
@@ -171,7 +175,11 @@ async function startNatsSubscriber() {
               const payload = JSON.stringify({ type: eventType, payload: data });
               for (const ws of room) {
                 if (ws.readyState === WebSocket.OPEN && ws.bufferedAmount <= 4 * 1024 * 1024) {
-                  ws.send(payload);
+                  try {
+                    ws.send(payload);
+                  } catch {
+                    // ignore send errors on closing sockets
+                  }
                 }
               }
             } catch {
@@ -199,6 +207,10 @@ async function startNatsSubscriber() {
       logger.warn("NATS subscription ended, reconnecting...");
     } catch (err) {
       logger.warn({ err, retryInMs: backoffMs }, "NATS not reachable — retrying");
+    } finally {
+      if (nc) {
+        await nc.close().catch(() => {});
+      }
     }
 
     await sleep(backoffMs);
