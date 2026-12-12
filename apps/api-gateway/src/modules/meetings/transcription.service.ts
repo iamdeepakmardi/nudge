@@ -30,6 +30,7 @@ export async function fetchTranscripts(
   try {
     const resp = await fetch(`${env.TRANSCRIPTION_SERVICE_URL}/transcripts/${meetingId}`, {
       headers: serviceAuthHeaders(),
+      signal: AbortSignal.timeout(10_000),
     });
     if (!resp.ok) {
       return { meetingId, segments: [] };
@@ -56,6 +57,7 @@ export async function requestTranscription(
           headers: { "content-type": contentType, ...serviceAuthHeaders() },
           body: req as unknown as BodyInit,
           duplex: "half",
+          signal: AbortSignal.timeout(60_000),
         } as RequestInit
       );
     } else {
@@ -80,7 +82,12 @@ export async function requestTranscription(
       );
       transcribeResp = await fetch(
         `${env.TRANSCRIPTION_SERVICE_URL}/transcribe/file?meeting_id=${encodeURIComponent(meetingId)}`,
-        { method: "POST", headers: serviceAuthHeaders(), body: form }
+        {
+          method: "POST",
+          headers: serviceAuthHeaders(),
+          body: form,
+          signal: AbortSignal.timeout(60_000),
+        }
       );
     }
   } catch (err) {

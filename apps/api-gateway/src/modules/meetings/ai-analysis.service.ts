@@ -33,6 +33,7 @@ export async function runAiAnalysisAndPersist(payload: AnalyzeJobPayload): Promi
       transcript: transcriptText,
       segments,
     }),
+    signal: AbortSignal.timeout(60_000),
   });
 
   if (!aiResp.ok) {

@@ -150,10 +150,17 @@ export async function refresh(input: RefreshInput) {
     throw new AppError(401, "Invalid or expired refresh token");
   }
 
-  await prisma.refreshToken.update({
-    where: { id: stored.id },
+  const revoked = await prisma.refreshToken.updateMany({
+    where: { id: stored.id, revokedAt: null },
     data: { revokedAt: new Date() },
   });
+  if (revoked.count !== 1) {
+    await prisma.refreshToken.updateMany({
+      where: { userId: stored.userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
+    throw new AppError(401, "Invalid or expired refresh token");
+  }
 
   const token = signAccessToken(stored.user);
   const nextRefreshToken = await issueRefreshToken(stored.user.id);

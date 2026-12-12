@@ -47,6 +47,7 @@ export async function fetchUpcomingGoogleCalendarEvents(
 
   const resp = await fetch(url, {
     headers: { Authorization: `Bearer ${googleToken}` },
+    signal: AbortSignal.timeout(10_000),
   });
   if (!resp.ok) return [];
 
@@ -98,6 +99,7 @@ export async function exchangeCodeForToken(code: string, codeVerifier?: string) 
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: params.toString(),
+    signal: AbortSignal.timeout(10_000),
   });
 
   const data = (await resp.json()) as {
@@ -172,6 +174,7 @@ export async function getValidGoogleAccessToken(userId: string): Promise<string 
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: params.toString(),
+    signal: AbortSignal.timeout(10_000),
   });
 
   if (!resp.ok) {

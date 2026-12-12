@@ -1,5 +1,6 @@
 import { Router, type Router as ExpressRouter } from "express";
 import { authMiddleware } from "../../core/middleware/auth.js";
+import { createAuthRateLimitMiddleware } from "../../core/middleware/rate-limit.js";
 import { validateBody } from "../../core/middleware/validate.js";
 import {
   DeleteMeSchema,
@@ -24,13 +25,14 @@ import {
 import * as authService from "./auth.service.js";
 
 const router: ExpressRouter = Router();
+const authRateLimiter = createAuthRateLimitMiddleware();
 
-router.post("/signup", validateBody(SignupSchema), async (req, res) => {
+router.post("/signup", authRateLimiter, validateBody(SignupSchema), async (req, res) => {
   const result = await authService.signup(req.body as SignupInput);
   res.status(201).json(result);
 });
 
-router.post("/login", validateBody(LoginSchema), async (req, res) => {
+router.post("/login", authRateLimiter, validateBody(LoginSchema), async (req, res) => {
   const result = await authService.login(req.body as LoginInput);
   res.json(result);
 });
@@ -55,12 +57,12 @@ router.post("/resend-verification", authMiddleware, async (req, res) => {
   res.json(result);
 });
 
-router.post("/forgot-password", validateBody(ForgotPasswordSchema), async (req, res) => {
+router.post("/forgot-password", authRateLimiter, validateBody(ForgotPasswordSchema), async (req, res) => {
   const result = await authService.forgotPassword(req.body as ForgotPasswordInput);
   res.json(result);
 });
 
-router.post("/reset-password", validateBody(ResetPasswordSchema), async (req, res) => {
+router.post("/reset-password", authRateLimiter, validateBody(ResetPasswordSchema), async (req, res) => {
   const result = await authService.resetPassword(req.body as ResetPasswordInput);
   res.json(result);
 });

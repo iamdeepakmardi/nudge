@@ -25,7 +25,7 @@ export const BotJoinBodySchema = z.object({
 export const UploadRecordingSchema = z.object({
   audioBase64: z.string().min(1),
   contentType: z.string().default("audio/webm"),
-  ext: z.string().default("webm"),
+  ext: z.enum(["webm", "mp3", "mp4", "wav", "m4a", "ogg"]).default("webm"),
 });
 
 export const UpdateSegmentSchema = z.object({

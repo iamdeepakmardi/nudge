@@ -32,7 +32,11 @@ async function forwardJson(url: string, init?: RequestInit): Promise<unknown> {
     headers.set("x-service-token", env.INTERNAL_SERVICE_SECRET);
   }
   try {
-    resp = await fetch(url, { ...init, headers });
+    resp = await fetch(url, {
+      ...init,
+      headers,
+      signal: init?.signal ?? AbortSignal.timeout(10_000),
+    });
   } catch {
     throw new BillingServiceError("Billing service unavailable", 502);
   }

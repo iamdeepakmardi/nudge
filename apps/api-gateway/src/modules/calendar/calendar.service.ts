@@ -121,7 +121,10 @@ export async function listUpcomingCalendarEvents(userId: string) {
   const now = new Date().toISOString();
   const resp = await fetch(
     `https://www.googleapis.com/calendar/v3/calendars/primary/events?timeMin=${encodeURIComponent(now)}&singleEvents=true&orderBy=startTime&maxResults=20`,
-    { headers: { Authorization: `Bearer ${googleToken}` } }
+    {
+      headers: { Authorization: `Bearer ${googleToken}` },
+      signal: AbortSignal.timeout(10_000),
+    }
   );
 
   if (!resp.ok) {

@@ -100,8 +100,14 @@ export async function seedWorkspaceDemoMeetings(workspaceId: string): Promise<vo
 
     fetch(`${env.TRANSCRIPTION_SERVICE_URL}/transcripts/${created.id}`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(env.INTERNAL_SERVICE_SECRET
+          ? { "x-service-token": env.INTERNAL_SERVICE_SECRET }
+          : {}),
+      },
       body: JSON.stringify({ segments }),
+      signal: AbortSignal.timeout(10_000),
     }).catch(() => {});
   }
 }

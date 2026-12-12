@@ -138,20 +138,26 @@ export async function askMeetingQuestion(
 
   const segments = await repo.findRankedSegmentsForQA(access.meetingId, input.question);
 
-  const aiResp = await fetch(`${env.AI_SERVICE_URL}/qa`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(env.INTERNAL_SERVICE_SECRET
-        ? { "x-service-token": env.INTERNAL_SERVICE_SECRET }
-        : {}),
-    },
-    body: JSON.stringify({
-      meeting_id: access.meetingId,
-      question: input.question,
-      segments,
-    }),
-  });
+  let aiResp: Response;
+  try {
+    aiResp = await fetch(`${env.AI_SERVICE_URL}/qa`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(env.INTERNAL_SERVICE_SECRET
+          ? { "x-service-token": env.INTERNAL_SERVICE_SECRET }
+          : {}),
+      },
+      body: JSON.stringify({
+        meeting_id: access.meetingId,
+        question: input.question,
+        segments,
+      }),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    throw new AppError(502, "AI Q&A service unavailable");
+  }
 
   if (!aiResp.ok) {
     throw new AppError(502, "AI Q&A service unavailable");

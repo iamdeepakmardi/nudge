@@ -158,9 +158,7 @@ export async function upsertIntegration(
 
   let validatedWebhook: string | null | undefined = input.webhookUrl;
   if (typeof input.webhookUrl === "string" && input.webhookUrl.trim().length > 0) {
-    if (!input.webhookUrl.startsWith("v1:")) {
-      validatedWebhook = validateWebhookUrl(input.webhookUrl);
-    }
+    validatedWebhook = validateWebhookUrl(input.webhookUrl);
   } else if (input.webhookUrl === "") {
     validatedWebhook = null;
   }
@@ -237,6 +235,8 @@ export async function testIntegration(
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ text: "Nudge test webhook: integration connected successfully." }),
+          redirect: "error",
+          signal: AbortSignal.timeout(10_000),
         });
         ok = resp.ok;
         message = ok ? "Slack webhook delivered" : `Slack returned ${resp.status}`;
@@ -252,6 +252,7 @@ export async function testIntegration(
             Authorization: `Bearer ${apiKey}`,
             "Notion-Version": "2022-06-28",
           },
+          signal: AbortSignal.timeout(10_000),
         });
         ok = resp.ok;
         message = ok ? "Notion database reachable" : `Notion returned ${resp.status}`;
@@ -263,6 +264,7 @@ export async function testIntegration(
       } else {
         const resp = await fetch("https://api.hubapi.com/crm/v3/objects/notes?limit=1", {
           headers: { Authorization: `Bearer ${token}` },
+          signal: AbortSignal.timeout(10_000),
         });
         ok = resp.ok;
         message = ok ? "HubSpot API reachable" : `HubSpot returned ${resp.status}`;

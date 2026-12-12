@@ -72,3 +72,14 @@ export function createRateLimitMiddleware() {
     store: createResilientRateLimitStore(),
   });
 }
+
+export function createAuthRateLimitMiddleware() {
+  return rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 25,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: "Too many authentication attempts, please try again later" },
+    store: createResilientRateLimitStore(),
+  });
+}

@@ -24,6 +24,7 @@ export function createApp(obs: Observability): {
   mountBullBoard: (queue: Queue) => boolean;
 } {
   const app = express();
+  app.set("trust proxy", 1);
 
   app.use(
     cors({

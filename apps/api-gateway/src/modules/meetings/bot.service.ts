@@ -36,6 +36,7 @@ export class BotServiceClient {
         method: "POST",
         headers: this.buildHeaders(true),
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(15_000),
       });
     } catch {
       throw new BotServiceError(502, "Bot service unavailable");
@@ -54,6 +55,7 @@ export class BotServiceClient {
         method: "POST",
         headers: this.buildHeaders(true),
         body: JSON.stringify({ meetingId }),
+        signal: AbortSignal.timeout(10_000),
       });
     } catch {
       throw new BotServiceError(502, "Bot service unavailable");
@@ -66,9 +68,15 @@ export class BotServiceClient {
   }
 
   async getStatus(meetingId: string) {
-    const res = await fetch(`${this.baseUrl}/bots/${encodeURIComponent(meetingId)}/status`, {
-      headers: this.buildHeaders(),
-    });
+    let res: globalThis.Response;
+    try {
+      res = await fetch(`${this.baseUrl}/bots/${encodeURIComponent(meetingId)}/status`, {
+        headers: this.buildHeaders(),
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      throw new BotServiceError(502, "Bot service unavailable");
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       throw new BotServiceError(res.status, (data as { error?: string }).error ?? "Bot status failed");

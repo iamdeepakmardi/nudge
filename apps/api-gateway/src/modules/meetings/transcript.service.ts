@@ -68,10 +68,18 @@ export async function updateTranscriptSegment(
     `${env.TRANSCRIPTION_SERVICE_URL}/transcripts/${encodeURIComponent(access.meetingId)}/segments/${encodeURIComponent(segmentId)}`,
     {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(env.INTERNAL_SERVICE_SECRET
+          ? { "x-service-token": env.INTERNAL_SERVICE_SECRET }
+          : {}),
+      },
       body: JSON.stringify({ text: input.text, speaker: input.speaker }),
+      signal: AbortSignal.timeout(10_000),
     }
-  ).catch(() => {});
+  ).catch((err) => {
+    console.warn("[transcript] failed to sync segment update to transcription-service", err);
+  });
 
   await invalidateMeetingDetailCache(access.meetingId);
   return {
@@ -116,8 +124,11 @@ export async function renameSpeaker(
           : {}),
       },
       body: JSON.stringify({ oldSpeaker: input.oldSpeaker, newSpeaker: input.newSpeaker }),
+      signal: AbortSignal.timeout(10_000),
     }
-  ).catch(() => {});
+  ).catch((err) => {
+    console.warn("[transcript] failed to sync speaker rename to transcription-service", err);
+  });
 
   await invalidateMeetingDetailCache(access.meetingId);
   return { updated: true, oldSpeaker: input.oldSpeaker, newSpeaker: input.newSpeaker };
