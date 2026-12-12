@@ -93,6 +93,8 @@ services:
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
       DIRECT_URL: ${DIRECT_URL:?Set DIRECT_URL (Supabase) in .env}
       JWT_SECRET: ${JWT_SECRET:-nudge-dev-secret-change-in-prod}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
@@ -158,6 +160,7 @@ services:
     environment:
       PORT: 4002
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-}
       DODO_WEBHOOK_SECRET: ${DODO_WEBHOOK_SECRET:-}
       DODO_CHECKOUT_URL: ${DODO_CHECKOUT_URL:-}
     depends_on:
@@ -180,6 +183,7 @@ services:
     environment:
       PORT: 5001
       JWT_SECRET: ${JWT_SECRET:-nudge-dev-secret-change-in-prod}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-}
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
       DEEPGRAM_API_KEY: ${DEEPGRAM_API_KEY:-dev-placeholder}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
@@ -220,6 +224,7 @@ services:
       - "5002:5002"
     environment:
       PORT: 5002
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       GROQ_MODEL: ${GROQ_MODEL:-openai/gpt-oss-20b}
       NATS_URL: nats://nats:4222
@@ -247,6 +252,8 @@ services:
       PORT: 4004
       NATS_URL: nats://nats:4222
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
+      JWT_SECRET: ${JWT_SECRET:-nudge-dev-secret-change-in-prod}
+      TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
       NOTION_API_KEY: ${NOTION_API_KEY:-}
       NOTION_DATABASE_ID: ${NOTION_DATABASE_ID:-}
@@ -299,6 +306,7 @@ services:
     environment:
       PORT: 4003
       DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL (Supabase) in .env}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:-}
       NATS_URL: nats://nats:4222
       RECALL_API_KEY: ${RECALL_API_KEY:-}
       RECALL_REGION: ${RECALL_REGION:-us-west-2}
