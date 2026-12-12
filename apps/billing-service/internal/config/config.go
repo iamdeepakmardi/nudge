@@ -12,6 +12,7 @@ type Config struct {
 	DodoWebhookSecret     string
 	DodoCheckoutURL       string
 	InternalServiceSecret string
+	NodeEnv               string
 }
 
 func Load() Config {
@@ -28,5 +29,6 @@ func Load() Config {
 		DodoWebhookSecret:     os.Getenv("DODO_WEBHOOK_SECRET"),
 		DodoCheckoutURL:       os.Getenv("DODO_CHECKOUT_URL"),
 		InternalServiceSecret: os.Getenv("INTERNAL_SERVICE_SECRET"),
+		NodeEnv:               os.Getenv("NODE_ENV"),
 	}
 }

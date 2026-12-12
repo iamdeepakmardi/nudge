@@ -30,12 +30,18 @@ func NewHandler(cfg config.Config, store *db.Store) *Handler {
 
 func (h *Handler) requireServiceAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if h.cfg.InternalServiceSecret != "" {
-			token := r.Header.Get("x-service-token")
-			if subtle.ConstantTimeCompare([]byte(token), []byte(h.cfg.InternalServiceSecret)) != 1 {
-				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+		if h.cfg.InternalServiceSecret == "" {
+			if h.cfg.NodeEnv == "production" {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "internal service auth misconfigured"})
 				return
 			}
+			next(w, r)
+			return
+		}
+		token := r.Header.Get("x-service-token")
+		if subtle.ConstantTimeCompare([]byte(token), []byte(h.cfg.InternalServiceSecret)) != 1 {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			return
 		}
 		next(w, r)
 	}
@@ -105,6 +111,7 @@ type checkoutRequest struct {
 }
 
 func (h *Handler) checkout(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	var req checkoutRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid json"})
@@ -124,6 +131,10 @@ func (h *Handler) checkout(w http.ResponseWriter, r *http.Request) {
 				url.QueryEscape(req.UserID),
 			),
 		})
+		return
+	}
+	if h.cfg.DodoCheckoutURL == "" && req.Plan != plans.Free && h.cfg.NodeEnv == "production" {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "billing checkout provider not configured"})
 		return
 	}
 
@@ -147,6 +158,7 @@ type userActionRequest struct {
 }
 
 func (h *Handler) portal(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	var req userActionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.UserID == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "userId is required"})
@@ -175,6 +187,7 @@ func (h *Handler) portal(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) cancel(w http.ResponseWriter, r *http.Request) {
+	r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
 	var req userActionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.UserID == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "userId is required"})

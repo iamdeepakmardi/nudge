@@ -101,19 +101,21 @@ func (s *Store) UpsertSubscription(userID, customerID, plan, status string) (*Bi
 		return nil, err
 	}
 
-	if err := tx.Commit(); err != nil {
-		return nil, err
-	}
-
 	if plan == plans.Pro || plan == plans.Team {
 		amount := 1900
 		if plan == plans.Team {
 			amount = 4900
 		}
-		_, _ = s.db.Exec(`
+		if _, err := tx.Exec(`
 			INSERT INTO "Invoice" ("id", "userId", "subscriptionId", "amountCents", "currency", "status", "description", "createdAt")
 			VALUES (gen_random_uuid()::text, $1, $2, $3, 'USD', 'paid', $4, NOW())
-		`, userID, sub.ID, amount, "Nudge "+plan+" subscription")
+		`, userID, sub.ID, amount, "Nudge "+plan+" subscription"); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, err
 	}
 
 	return &BillingSummary{Plan: plan, Subscription: &sub}, nil
@@ -147,11 +149,13 @@ func (s *Store) CancelSubscription(userID string) (*BillingSummary, error) {
 		return nil, ErrUserNotFound
 	}
 
-	_, _ = tx.Exec(`
+	if _, err := tx.Exec(`
 		UPDATE "Subscription"
 		SET "plan" = 'free'::"Plan", "status" = 'cancelled', "cancelAtPeriodEnd" = true, "updatedAt" = NOW()
 		WHERE "userId" = $1
-	`, userID)
+	`, userID); err != nil {
+		return nil, err
+	}
 
 	if err := tx.Commit(); err != nil {
 		return nil, err
