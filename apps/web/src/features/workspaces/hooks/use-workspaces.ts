@@ -83,3 +83,30 @@ export function useRemoveMember(workspaceId?: string | null) {
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.workspaces.all }),
   });
 }
+
+export function useWorkspaceActionItems(
+  workspaceId: string | null | undefined,
+  params: { status?: "all" | "open" | "done"; q?: string } = {}
+) {
+  const status = params.status ?? "all";
+  const q = params.q ?? "";
+  return useQuery({
+    queryKey: queryKeys.workspaces.actionItems(workspaceId ?? "", status, q),
+    queryFn: () => workspacesApi.listActionItems(workspaceId!, { status, q }),
+    enabled: Boolean(workspaceId),
+  });
+}
+
+export function useWorkspaceAnalytics(workspaceId: string | null | undefined) {
+  return useQuery({
+    queryKey: queryKeys.workspaces.analytics(workspaceId ?? ""),
+    queryFn: () => workspacesApi.getAnalytics(workspaceId!),
+    enabled: Boolean(workspaceId),
+  });
+}
+
+export function useAskWorkspaceQA(workspaceId: string | null | undefined) {
+  return useMutation({
+    mutationFn: (question: string) => workspacesApi.askQA(workspaceId!, question),
+  });
+}

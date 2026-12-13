@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   LayoutDashboard,
+  CheckSquare,
   Settings,
   Mic,
   LogOut,
@@ -22,6 +23,7 @@ import { WorkspaceProvider, useWorkspace } from "@/features/workspaces/context";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/action-items", label: "Action Items", icon: CheckSquare },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
 

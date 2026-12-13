@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { CalendarEventsCard } from "@/features/dashboard/components/calendar-events-card";
+import { WorkspaceQACard } from "@/features/dashboard/components/workspace-qa-card";
 import { DeleteMeetingModal } from "@/features/dashboard/components/delete-meeting-modal";
 import { MeetingsList } from "@/features/dashboard/components/meetings-list";
 import { DashboardMeeting, STATUSES } from "@/features/dashboard/types";
@@ -151,6 +152,11 @@ function DashboardContent() {
       )}
 
       <CalendarEventsCard events={calendarEvents} onScheduleBot={createMeeting} />
+
+      <WorkspaceQACard
+        workspaceId={activeWorkspaceId}
+        workspaceName={workspaces.find((w) => w.id === activeWorkspaceId)?.name}
+      />
 
       <div className="flex flex-col sm:flex-row gap-3 mb-6">
         <div className="relative flex-1">

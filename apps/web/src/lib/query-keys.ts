@@ -6,6 +6,10 @@ export const queryKeys = {
   },
   workspaces: {
     all: ["workspaces"] as const,
+    actionItems: (workspaceId: string, status: string, q: string) =>
+      ["workspaces", workspaceId, "action-items", status, q] as const,
+    analytics: (workspaceId: string) =>
+      ["workspaces", workspaceId, "analytics"] as const,
   },
   meetings: {
     all: ["meetings"] as const,

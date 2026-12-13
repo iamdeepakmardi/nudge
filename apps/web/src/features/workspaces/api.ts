@@ -1,5 +1,10 @@
 import { api } from "@/lib/api/client";
-import type { WorkspaceInfo } from "./types";
+import type {
+  WorkspaceActionItem,
+  WorkspaceAnalytics,
+  WorkspaceInfo,
+  WorkspaceQAResponse,
+} from "./types";
 
 export const workspacesApi = {
   list: () => api.get<{ workspaces: WorkspaceInfo[] }>("/api/workspaces"),
@@ -48,4 +53,23 @@ export const workspacesApi = {
     const wsQuery = workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : "";
     return api.delete<void>(`/api/workspaces/members/${memberId}${wsQuery}`);
   },
+
+  listActionItems: (
+    workspaceId: string,
+    params: { status?: "all" | "open" | "done"; q?: string } = {}
+  ) => {
+    const search = new URLSearchParams();
+    if (params.status) search.set("status", params.status);
+    if (params.q?.trim()) search.set("q", params.q.trim());
+    const qs = search.toString();
+    return api.get<{ actionItems: WorkspaceActionItem[] }>(
+      `/api/workspaces/${workspaceId}/action-items${qs ? `?${qs}` : ""}`
+    );
+  },
+
+  getAnalytics: (workspaceId: string) =>
+    api.get<{ analytics: WorkspaceAnalytics }>(`/api/workspaces/${workspaceId}/analytics`),
+
+  askQA: (workspaceId: string, question: string) =>
+    api.post<WorkspaceQAResponse>(`/api/workspaces/${workspaceId}/qa`, { question }),
 };
