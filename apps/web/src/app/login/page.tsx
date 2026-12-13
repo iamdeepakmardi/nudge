@@ -1,15 +1,24 @@
 "use client";
 
-import { SubmitEvent, useState } from "react";
+import { SubmitEvent, Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Mic } from "lucide-react";
 import { Spinner } from "@/components/ui/ui";
 import { ApiError, saveAuthTokens } from "@/lib/api/client";
 import { authApi } from "@/features/auth/api";
 
-export default function LoginPage() {
+function safeRedirectTarget(raw: string | null): string {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//")) {
+    return "/dashboard";
+  }
+  return raw;
+}
+
+function LoginContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const redirectTo = safeRedirectTarget(searchParams.get("redirect"));
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -26,7 +35,7 @@ export default function LoginPage() {
     try {
       const data = await authApi.login({ email, password });
       saveAuthTokens(data.token, data.refreshToken);
-      router.push("/dashboard");
+      router.push(redirectTo);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Could not reach API server");
     } finally {
@@ -261,5 +270,19 @@ export default function LoginPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="min-h-screen bg-stone-50 flex items-center justify-center">
+          <Spinner className="h-6 w-6 text-orange-600" />
+        </div>
+      }
+    >
+      <LoginContent />
+    </Suspense>
   );
 }

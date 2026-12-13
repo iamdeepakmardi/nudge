@@ -66,11 +66,11 @@ export async function sendEmailVerificationEmail(data: EmailVerificationPayload)
 }
 
 export async function sendWorkspaceInviteEmail(data: WorkspaceInvitePayload): Promise<boolean> {
-  const signupUrl = `${env.APP_URL}/signup?invite=${encodeURIComponent(data.inviteToken)}&email=${encodeURIComponent(data.email)}`;
+  const inviteUrl = `${env.APP_URL}/invite?token=${encodeURIComponent(data.inviteToken)}&email=${encodeURIComponent(data.email)}`;
   return sendResendEmail(
     data.email,
     `${data.inviterName} invited you to ${data.workspaceName} on Motivecho`,
-    `Hi,\n\n${data.inviterName} invited you to join "${data.workspaceName}" as a ${data.role}.\n\nAccept your invitation here:\n${signupUrl}\n\nThis invitation expires at ${data.expiresAt}.`
+    `Hi,\n\n${data.inviterName} invited you to join "${data.workspaceName}" as a ${data.role}.\n\nAccept your invitation here:\n${inviteUrl}\n\nThis invitation expires at ${data.expiresAt}.`
   );
 }
 
