@@ -38,6 +38,8 @@ function MeetingDetailContent() {
     "connecting" | "connected" | "reconnecting" | "disconnected"
   >("connecting");
   const [playbackRate, setPlaybackRate] = useState(1);
+  const [currentAudioMs, setCurrentAudioMs] = useState(0);
+  const [isAudioPlaying, setIsAudioPlaying] = useState(false);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -429,7 +431,16 @@ function MeetingDetailContent() {
                 }}
                 onPlay={() => {
                   if (audioRef.current) audioRef.current.playbackRate = playbackRate;
+                  setIsAudioPlaying(true);
                 }}
+                onPause={() => setIsAudioPlaying(false)}
+                onEnded={() => setIsAudioPlaying(false)}
+                onTimeUpdate={(e) =>
+                  setCurrentAudioMs(Math.round(e.currentTarget.currentTime * 1000))
+                }
+                onSeeked={(e) =>
+                  setCurrentAudioMs(Math.round(e.currentTarget.currentTime * 1000))
+                }
                 className="w-full"
               />
             </div>
@@ -506,6 +517,8 @@ function MeetingDetailContent() {
                 interim={interim}
                 canEdit={canEdit}
                 hasAudio={Boolean(audioObjectUrl)}
+                currentTimeMs={currentAudioMs}
+                isPlaying={isAudioPlaying}
                 onSeekToMs={seekToMs}
               />
             </div>

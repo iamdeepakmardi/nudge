@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRenameSpeaker, useUpdateTranscriptSegment } from "../hooks/use-meetings";
 import { ApiError } from "@/lib/api/client";
 import { meetingsApi } from "../api";
@@ -17,6 +17,8 @@ interface TranscriptPanelProps {
   interim: TranscriptSegment | null;
   canEdit: boolean;
   hasAudio: boolean;
+  currentTimeMs?: number;
+  isPlaying?: boolean;
   onSeekToMs: (ms: number) => void;
 }
 
@@ -28,6 +30,8 @@ export function TranscriptPanel({
   interim,
   canEdit,
   hasAudio,
+  currentTimeMs = 0,
+  isPlaying = false,
   onSeekToMs,
 }: TranscriptPanelProps) {
   const [transcriptQuery, setTranscriptQuery] = useState("");
@@ -38,6 +42,8 @@ export function TranscriptPanel({
   const [renameTo, setRenameTo] = useState("");
   const [exportingFormat, setExportingFormat] = useState<string | null>(null);
   const [panelError, setPanelError] = useState<string | null>(null);
+  const [autoScroll, setAutoScroll] = useState(true);
+  const activeSegmentRef = useRef<HTMLDivElement | null>(null);
 
   const updateSegmentMutation = useUpdateTranscriptSegment(meetingId);
   const renameSpeakerMutation = useRenameSpeaker(meetingId);
@@ -99,26 +105,60 @@ export function TranscriptPanel({
     return true;
   });
 
+  const activeSegmentId =
+    hasAudio && (isPlaying || currentTimeMs > 0)
+      ? (filteredSegments.find((seg, idx) => {
+          const next = filteredSegments[idx + 1];
+          const upperBound =
+            seg.endTimeMs > seg.startTimeMs
+              ? seg.endTimeMs
+              : next
+                ? next.startTimeMs
+                : Number.MAX_SAFE_INTEGER;
+          return currentTimeMs >= seg.startTimeMs && currentTimeMs <= upperBound;
+        })?.id ?? null)
+      : null;
+
+  useEffect(() => {
+    if (!autoScroll || !isPlaying || !activeSegmentId) return;
+    activeSegmentRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }, [activeSegmentId, autoScroll, isPlaying]);
+
   return (
     <div className="border border-stone-200 bg-white rounded-2xl p-5 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <h2 className="font-semibold text-stone-900">Live Transcript</h2>
-        {segments.length > 0 && (
-          <div className="flex items-center gap-1.5">
-            <Download className="h-3.5 w-3.5 text-stone-400" />
-            {(["txt", "json", "srt", "vtt"] as const).map((fmt) => (
-              <button
-                key={fmt}
-                onClick={() => void exportTranscript(fmt)}
-                disabled={exportingFormat !== null}
-                className="inline-flex items-center gap-1 text-xs font-medium uppercase px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-orange-50 disabled:opacity-50 text-stone-700 hover:text-orange-700 border border-stone-200 transition-colors cursor-pointer"
-              >
-                {exportingFormat === fmt && <Spinner className="h-3 w-3" />}
-                {fmt}
-              </button>
-            ))}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {hasAudio && segments.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setAutoScroll((v) => !v)}
+              className={`text-xs font-medium px-2.5 py-1 rounded-lg border transition-colors cursor-pointer ${
+                autoScroll
+                  ? "bg-orange-50 text-orange-700 border-orange-200"
+                  : "bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100"
+              }`}
+            >
+              Auto-scroll {autoScroll ? "ON" : "OFF"}
+            </button>
+          )}
+          {segments.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <Download className="h-3.5 w-3.5 text-stone-400" />
+              {(["txt", "json", "srt", "vtt"] as const).map((fmt) => (
+                <button
+                  key={fmt}
+                  onClick={() => void exportTranscript(fmt)}
+                  disabled={exportingFormat !== null}
+                  className="inline-flex items-center gap-1 text-xs font-medium uppercase px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-orange-50 disabled:opacity-50 text-stone-700 hover:text-orange-700 border border-stone-200 transition-colors cursor-pointer"
+                >
+                  {exportingFormat === fmt && <Spinner className="h-3 w-3" />}
+                  {fmt}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       </div>
 
       {panelError && (
@@ -212,11 +252,18 @@ export function TranscriptPanel({
         <p className="text-sm text-stone-500">No transcript segments match your search.</p>
       ) : (
         <div className="space-y-3 text-sm">
-          {filteredSegments.map((seg) => (
-            <div
-              key={seg.id}
-              className="group flex items-start justify-between gap-2 p-2.5 rounded-xl hover:bg-stone-50/80 transition-colors"
-            >
+          {filteredSegments.map((seg) => {
+            const isActive = seg.id === activeSegmentId;
+            return (
+              <div
+                key={seg.id}
+                ref={isActive ? activeSegmentRef : null}
+                className={`group flex items-start justify-between gap-2 p-2.5 rounded-xl border transition-colors ${
+                  isActive
+                    ? "bg-orange-50/80 border-orange-200"
+                    : "border-transparent hover:bg-stone-50/80"
+                }`}
+              >
               <div className="flex-1">
                 <div className="flex items-center gap-2">
                   {hasAudio ? (
@@ -237,6 +284,11 @@ export function TranscriptPanel({
                   <span className="text-[11px] text-stone-400 bg-stone-100 px-1.5 py-0.5 rounded">
                     {Math.round(seg.confidence * 100)}%
                   </span>
+                  {isActive && (
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-orange-700 bg-orange-100 px-1.5 py-0.5 rounded">
+                      Playing
+                    </span>
+                  )}
                 </div>
                 {editingSegId === seg.id ? (
                   <div className="flex items-center gap-2 mt-1.5">
@@ -278,7 +330,8 @@ export function TranscriptPanel({
                 </button>
               )}
             </div>
-          ))}
+            );
+          })}
           {interim && (
             <div className="p-2.5 rounded-xl bg-orange-50/50 border border-orange-100">
               <span className="font-semibold text-orange-700">{interim.speaker}: </span>
