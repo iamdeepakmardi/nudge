@@ -14,6 +14,8 @@ import {
   type UpdateWorkspaceInput,
 } from "./workspaces.schema.js";
 import * as workspacesService from "./workspaces.service.js";
+import * as workspaceInsightsService from "./workspace-insights.service.js";
+import { MeetingQASchema, type MeetingQAInput } from "../meetings/meetings.schema.js";
 
 const router: ExpressRouter = Router();
 router.use(authMiddleware);
@@ -93,6 +95,36 @@ router.patch("/:id", validateBody(UpdateWorkspaceSchema), async (req, res) => {
 
 router.delete("/:id", async (req, res) => {
   const result = await workspacesService.deleteWorkspace(req.user!.sub, String(req.params.id));
+  res.json(result);
+});
+
+router.get("/:id/action-items", async (req, res) => {
+  const rawStatus = typeof req.query.status === "string" ? req.query.status : "all";
+  const status =
+    rawStatus === "open" || rawStatus === "done" || rawStatus === "all" ? rawStatus : "all";
+  const q = typeof req.query.q === "string" ? req.query.q : undefined;
+  const result = await workspaceInsightsService.listWorkspaceActionItems(
+    req.user!.sub,
+    String(req.params.id),
+    { status, ...(q !== undefined ? { q } : {}) }
+  );
+  res.json(result);
+});
+
+router.get("/:id/analytics", async (req, res) => {
+  const result = await workspaceInsightsService.getWorkspaceAnalytics(
+    req.user!.sub,
+    String(req.params.id)
+  );
+  res.json(result);
+});
+
+router.post("/:id/qa", validateBody(MeetingQASchema), async (req, res) => {
+  const result = await workspaceInsightsService.askWorkspaceQuestion(
+    req.user!.sub,
+    String(req.params.id),
+    (req.body as MeetingQAInput).question
+  );
   res.json(result);
 });
 
