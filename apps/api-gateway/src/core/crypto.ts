@@ -42,14 +42,16 @@ export function decryptToken(ciphertext: string): string {
 export interface CalendarOAuthState {
   sub: string;
   codeVerifier?: string | undefined;
+  provider?: "google" | "microsoft" | undefined;
 }
 
-/** Signs a short-lived CSRF state token for Google Calendar OAuth2, encrypting any PKCE verifier. */
+/** Signs a short-lived CSRF state token for Calendar OAuth2, encrypting any PKCE verifier. */
 export function signOAuthState(payload: CalendarOAuthState): string {
-  const { codeVerifier, ...rest } = payload;
+  const { codeVerifier, provider, ...rest } = payload;
   return jwt.sign(
     {
       ...rest,
+      ...(provider ? { provider } : {}),
       ...(codeVerifier ? { encVerifier: encryptToken(codeVerifier) } : {}),
       purpose: OAUTH_STATE_PURPOSE,
       nonce: crypto.randomBytes(16).toString("hex"),
@@ -65,6 +67,7 @@ export function verifyOAuthState(state: string): CalendarOAuthState {
     sub?: string;
     encVerifier?: string;
     codeVerifier?: string;
+    provider?: "google" | "microsoft";
     purpose?: string;
   };
   if (decoded.purpose !== OAUTH_STATE_PURPOSE || !decoded.sub) {
@@ -73,5 +76,9 @@ export function verifyOAuthState(state: string): CalendarOAuthState {
   const codeVerifier = decoded.encVerifier
     ? decryptToken(decoded.encVerifier)
     : decoded.codeVerifier;
-  return { sub: decoded.sub, codeVerifier };
+  return {
+    sub: decoded.sub,
+    codeVerifier,
+    provider: decoded.provider ?? "google",
+  };
 }

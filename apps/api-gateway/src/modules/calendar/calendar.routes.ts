@@ -1,4 +1,5 @@
 import { Router, type Router as ExpressRouter } from "express";
+import { CalendarProviderSchema } from "@motivecho/types";
 import { env } from "../../core/env.js";
 import { authMiddleware } from "../../core/middleware/auth.js";
 import { validateBody } from "../../core/middleware/validate.js";
@@ -7,8 +8,14 @@ import * as calendarService from "./calendar.service.js";
 
 const router: ExpressRouter = Router();
 
+function parseProvider(raw: unknown): "google" | "microsoft" {
+  const parsed = CalendarProviderSchema.safeParse(raw);
+  return parsed.success ? parsed.data : "google";
+}
+
 router.get("/auth-url", authMiddleware, (req, res) => {
-  res.json(calendarService.buildAuthUrl(req.user!.sub));
+  const provider = parseProvider(req.query.provider);
+  res.json(calendarService.buildAuthUrl(req.user!.sub, provider));
 });
 
 router.get("/callback", async (req, res) => {
@@ -46,7 +53,9 @@ router.get("/status", authMiddleware, async (req, res) => {
 });
 
 router.delete("/connection", authMiddleware, async (req, res) => {
-  res.json(await calendarService.disconnectCalendar(req.user!.sub));
+  const provider =
+    typeof req.query.provider === "string" ? parseProvider(req.query.provider) : undefined;
+  res.json(await calendarService.disconnectCalendar(req.user!.sub, provider));
 });
 
 router.get("/events", authMiddleware, async (req, res) => {

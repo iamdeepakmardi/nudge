@@ -6,6 +6,12 @@ import { env } from "../../core/env.js";
 import { initRedis, isRedisReady } from "../../core/redis.js";
 import { checkUserQuota } from "../billing/billing.service.js";
 import {
+  extractMicrosoftMeetingUrl,
+  fetchUpcomingMicrosoftCalendarEvents,
+  getValidMicrosoftAccessToken,
+  isExternalMicrosoftEvent,
+} from "../calendar/calendar.microsoft.js";
+import {
   extractMeetingUrl,
   fetchUpcomingGoogleCalendarEvents,
   getValidGoogleAccessToken,
@@ -147,17 +153,34 @@ export async function runCalendarAutoJoin(logger: Logger): Promise<void> {
     if (conn.user.workspaces.length === 0) continue;
 
     try {
-      const token = await getValidGoogleAccessToken(conn.userId);
+      const isMicrosoft = conn.provider === "microsoft";
+      const token = isMicrosoft
+        ? await getValidMicrosoftAccessToken(conn.userId)
+        : await getValidGoogleAccessToken(conn.userId);
       if (!token) continue;
 
-      const events = await fetchUpcomingGoogleCalendarEvents(token, 5);
-      for (const ev of events) {
-        const meetingUrl = extractMeetingUrl(ev);
-        const startStr = ev.start?.dateTime;
+      const normalizedEvents = isMicrosoft
+        ? (await fetchUpcomingMicrosoftCalendarEvents(token, 5)).map((ev) => ({
+            id: ev.id,
+            summary: ev.subject ?? "Outlook Meeting",
+            meetingUrl: extractMicrosoftMeetingUrl(ev),
+            startStr: ev.start?.dateTime,
+            isExternal: isExternalMicrosoftEvent(ev, conn.user.email),
+          }))
+        : (await fetchUpcomingGoogleCalendarEvents(token, 5)).map((ev) => ({
+            id: ev.id,
+            summary: ev.summary ?? "Calendar Meeting",
+            meetingUrl: extractMeetingUrl(ev),
+            startStr: ev.start?.dateTime,
+            isExternal: isExternalCalendarEvent(ev, conn.user.email),
+          }));
+
+      for (const ev of normalizedEvents) {
+        const { meetingUrl, startStr } = ev;
         if (!meetingUrl || !startStr) continue;
 
         for (const ws of conn.user.workspaces) {
-          if (ws.autoJoinRule === "external_only" && !isExternalCalendarEvent(ev, conn.user.email)) {
+          if (ws.autoJoinRule === "external_only" && !ev.isExternal) {
             continue;
           }
 

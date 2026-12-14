@@ -129,7 +129,7 @@ export async function upsertCalendarConnection(
   const encryptedRefresh = tokens.refresh_token ? encryptToken(tokens.refresh_token) : undefined;
 
   return prisma.calendarConnection.upsert({
-    where: { userId },
+    where: { userId_provider: { userId, provider: "google" } },
     create: {
       userId,
       provider: "google",
@@ -146,7 +146,9 @@ export async function upsertCalendarConnection(
 }
 
 export async function getValidGoogleAccessToken(userId: string): Promise<string | null> {
-  const conn = await prisma.calendarConnection.findUnique({ where: { userId } });
+  const conn = await prisma.calendarConnection.findUnique({
+    where: { userId_provider: { userId, provider: "google" } },
+  });
   if (!conn) return null;
 
   const isExpiringSoon =
