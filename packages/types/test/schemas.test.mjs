@@ -1,6 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { NATSEventSchema, TranscriptSegmentSchema } from "../dist/index.js";
+import {
+  CalendarProviderSchema,
+  IntegrationConfigSchema,
+  IntegrationProviderSchema,
+  NATSEventSchema,
+  TranscriptSegmentSchema,
+} from "../dist/index.js";
 
 test("TranscriptSegmentSchema validates valid segment", () => {
   const res = TranscriptSegmentSchema.safeParse({
@@ -69,4 +75,45 @@ test("NATSEventSchema validates auth.email_verification, workspace.invite, and a
     }).success,
     true
   );
+});
+
+test("IntegrationProviderSchema and IntegrationConfigSchema support PM, CRM, and webhook providers", () => {
+  for (const provider of [
+    "slack",
+    "notion",
+    "hubspot",
+    "linear",
+    "jira",
+    "asana",
+    "salesforce",
+    "pipedrive",
+    "webhook",
+  ]) {
+    assert.equal(IntegrationProviderSchema.safeParse(provider).success, true, `expected ${provider} to be valid`);
+  }
+  assert.equal(IntegrationProviderSchema.safeParse("unknown_provider").success, false);
+
+  const cfg = IntegrationConfigSchema.safeParse({
+    linearApiKey: "lin_api_123",
+    linearTeamId: "team-1",
+    jiraBaseUrl: "https://acme.atlassian.net",
+    jiraEmail: "bot@acme.com",
+    jiraApiToken: "jira_tok",
+    jiraProjectKey: "ENG",
+    asanaAccessToken: "asana_tok",
+    asanaProjectGid: "12001",
+    salesforceInstanceUrl: "https://acme.my.salesforce.com",
+    salesforceAccessToken: "sf_tok",
+    pipedriveApiToken: "pd_tok",
+    pipedriveDealId: "42",
+    webhookSecret: "whsec_123",
+    webhookEvents: ["meeting.ai_complete", "action_item.created"],
+  });
+  assert.equal(cfg.success, true);
+});
+
+test("CalendarProviderSchema validates google and microsoft", () => {
+  assert.equal(CalendarProviderSchema.safeParse("google").success, true);
+  assert.equal(CalendarProviderSchema.safeParse("microsoft").success, true);
+  assert.equal(CalendarProviderSchema.safeParse("apple").success, false);
 });

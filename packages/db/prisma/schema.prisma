@@ -59,7 +59,7 @@ model User {
   actionItems             ActionItem[]
   subscription            Subscription?
   invoices                Invoice[]
-  calendarConnection      CalendarConnection?
+  calendarConnections     CalendarConnection[]
   refreshTokens           RefreshToken[]
   passwordResetTokens     PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
@@ -104,7 +104,7 @@ model PasswordResetToken {
 
 model CalendarConnection {
   id           String    @id @default(uuid())
-  userId       String    @unique
+  userId       String
   user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   provider     String    @default("google")
   accessToken  String
@@ -112,6 +112,9 @@ model CalendarConnection {
   expiresAt    DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
+
+  @@unique([userId, provider])
+  @@index([userId])
 }
 
 model Workspace {
@@ -122,6 +125,7 @@ model Workspace {
   autoJoinRule      AutoJoinRule      @default(manual)
   botName           String?
   botConsentMessage String?
+  defaultLanguage   String            @default("auto")
   members           WorkspaceMember[]
   invites           WorkspaceInvite[]
   meetings          Meeting[]
@@ -204,6 +208,8 @@ model Meeting {
   recordingKey       String?
   botId              String?
   botStatus          BotStatus           @default(idle)
+  language           String              @default("auto")
+  outputLanguage     String?
   startedAt          DateTime?
   endedAt            DateTime?
   createdAt          DateTime            @default(now())

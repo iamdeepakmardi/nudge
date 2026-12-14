@@ -1,7 +1,16 @@
 import crypto from "node:crypto";
 
 const ALGORITHM = "aes-256-gcm";
-const SECRET_CONFIG_KEYS = new Set(["notionApiKey", "hubspotAccessToken"]);
+const SECRET_CONFIG_KEYS = new Set([
+  "notionApiKey",
+  "hubspotAccessToken",
+  "linearApiKey",
+  "jiraApiToken",
+  "asanaAccessToken",
+  "salesforceAccessToken",
+  "pipedriveApiToken",
+  "webhookSecret",
+]);
 
 function getEncryptionKey(): Buffer {
   const secret =

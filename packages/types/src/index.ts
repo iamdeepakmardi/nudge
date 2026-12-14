@@ -23,7 +23,19 @@ export const MeetingStatusSchema = z.enum([
 
 export const SentimentLabelSchema = z.enum(["positive", "neutral", "negative", "mixed"]);
 
-export const IntegrationProviderSchema = z.enum(["slack", "notion", "hubspot"]);
+export const IntegrationProviderSchema = z.enum([
+  "slack",
+  "notion",
+  "hubspot",
+  "linear",
+  "jira",
+  "asana",
+  "salesforce",
+  "pipedrive",
+  "webhook",
+]);
+
+export const CalendarProviderSchema = z.enum(["google", "microsoft"]);
 
 // Zod v4 uses top-level format validators (z.uuid, z.email, z.iso.datetime)
 // instead of chained z.string().uuid() for better tree-shaking.
@@ -66,6 +78,8 @@ export const MeetingSchema = z.object({
   recordingKey: z.string().nullable().optional(),
   botId: z.string().nullable().optional(),
   botStatus: BotStatusSchema.optional(),
+  language: z.string().optional(),
+  outputLanguage: z.string().nullable().optional(),
   startedAt: z.iso.datetime().nullable().optional(),
   endedAt: z.iso.datetime().nullable().optional(),
 });
@@ -116,6 +130,20 @@ export const IntegrationConfigSchema = z.object({
   hubspotAccessToken: z.string().optional(),
   hubspotDealId: z.string().optional(),
   slackChannel: z.string().optional(),
+  linearApiKey: z.string().optional(),
+  linearTeamId: z.string().optional(),
+  jiraBaseUrl: z.string().optional(),
+  jiraEmail: z.string().optional(),
+  jiraApiToken: z.string().optional(),
+  jiraProjectKey: z.string().optional(),
+  asanaAccessToken: z.string().optional(),
+  asanaProjectGid: z.string().optional(),
+  salesforceInstanceUrl: z.string().optional(),
+  salesforceAccessToken: z.string().optional(),
+  pipedriveApiToken: z.string().optional(),
+  pipedriveDealId: z.string().optional(),
+  webhookSecret: z.string().optional(),
+  webhookEvents: z.array(z.string()).optional(),
 });
 
 export const SubscriptionSchema = z.object({
@@ -264,6 +292,7 @@ export type AutoJoinRule = z.infer<typeof AutoJoinRuleSchema>;
 export type BotStatus = z.infer<typeof BotStatusSchema>;
 export type SentimentLabel = z.infer<typeof SentimentLabelSchema>;
 export type IntegrationProvider = z.infer<typeof IntegrationProviderSchema>;
+export type CalendarProvider = z.infer<typeof CalendarProviderSchema>;
 export type User = z.infer<typeof UserSchema>;
 export type WorkspaceMember = z.infer<typeof WorkspaceMemberSchema>;
 export type Meeting = z.infer<typeof MeetingSchema>;

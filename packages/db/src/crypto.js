@@ -1,6 +1,15 @@
 import crypto from "node:crypto";
 const ALGORITHM = "aes-256-gcm";
-const SECRET_CONFIG_KEYS = new Set(["notionApiKey", "hubspotAccessToken"]);
+const SECRET_CONFIG_KEYS = new Set([
+    "notionApiKey",
+    "hubspotAccessToken",
+    "linearApiKey",
+    "jiraApiToken",
+    "asanaAccessToken",
+    "salesforceAccessToken",
+    "pipedriveApiToken",
+    "webhookSecret",
+]);
 function getEncryptionKey() {
     const secret = process.env.TOKEN_ENCRYPTION_KEY ?? process.env.JWT_SECRET ?? "dev-jwt-secret-change-in-prod";
     return crypto.createHash("sha256").update(secret).digest();
