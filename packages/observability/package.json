@@ -5,7 +5,8 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "scripts": {
-    "build": "tsc --rootDir src --outDir dist --declaration"
+    "build": "tsc --rootDir src --outDir dist --declaration",
+    "test": "NODE_ENV=test node --test test/*.test.mjs"
   },
   "type": "module",
   "dependencies": {
