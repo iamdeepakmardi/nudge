@@ -68,6 +68,10 @@ export interface ServiceObservability {
   ) => http.Server;
 }
 
+export function createLogger(serviceName: string): Logger {
+  return pino({ name: serviceName });
+}
+
 export function initObservability(options: ObservabilityOptions): ServiceObservability {
   const {
     serviceName,

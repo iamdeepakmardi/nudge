@@ -1,6 +1,9 @@
 import { decryptIntegrationConfig, decryptSecret, prisma } from "@motivecho/db";
+import { createLogger } from "@motivecho/observability";
 import { env } from "../config/env.js";
 import type { WorkspaceIntegrationConfig } from "../types.js";
+
+const logger = createLogger("integration-service");
 
 export async function getWorkspaceIntegrations(meetingId: string): Promise<WorkspaceIntegrationConfig | null> {
   if (!env.DATABASE_URL) {
@@ -50,7 +53,7 @@ export async function getWorkspaceIntegrations(meetingId: string): Promise<Works
 
     return config;
   } catch (err) {
-    console.error("[integration-repository] failed loading workspace integrations", err);
+    logger.error({ err, meetingId }, "failed loading workspace integrations");
     throw err;
   }
 }

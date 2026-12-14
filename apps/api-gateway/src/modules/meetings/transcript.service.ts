@@ -1,5 +1,6 @@
 import type { Request } from "express";
 import { prisma, resolveMeetingAccess } from "@motivecho/db";
+import { createLogger } from "@motivecho/observability";
 import { invalidateMeetingDetailCache } from "../../core/cache.js";
 import { env } from "../../core/env.js";
 import { AppError } from "../../core/errors.js";
@@ -9,6 +10,8 @@ import { startMeetingTranscription } from "./meeting-pipeline.service.js";
 import { enqueueMeetingAnalysis } from "./meeting.queue.js";
 import type { RenameSpeakerInput, UpdateSegmentInput } from "./meetings.schema.js";
 import { fetchTranscripts } from "./transcription.service.js";
+
+const logger = createLogger("api-gateway");
 
 function formatMs(ms: number, vtt = false): string {
   const totalSec = Math.floor(ms / 1000);
@@ -78,7 +81,7 @@ export async function updateTranscriptSegment(
       signal: AbortSignal.timeout(10_000),
     }
   ).catch((err) => {
-    console.warn("[transcript] failed to sync segment update to transcription-service", err);
+    logger.warn({ err, meetingId: access.meetingId, segmentId }, "failed to sync segment update to transcription-service");
   });
 
   await invalidateMeetingDetailCache(access.meetingId);
@@ -127,7 +130,7 @@ export async function renameSpeaker(
       signal: AbortSignal.timeout(10_000),
     }
   ).catch((err) => {
-    console.warn("[transcript] failed to sync speaker rename to transcription-service", err);
+    logger.warn({ err, meetingId: access.meetingId }, "failed to sync speaker rename to transcription-service");
   });
 
   await invalidateMeetingDetailCache(access.meetingId);
