@@ -133,12 +133,15 @@ async def transcribe_with_groq(
     audio_bytes: bytes,
     content_type: str,
     ext: str,
+    language: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     form_data: Dict[str, str] = {
         "model": settings.GROQ_WHISPER_MODEL,
         "response_format": "verbose_json",
     }
-    if settings.GROQ_WHISPER_LANGUAGE:
+    if language and language != "auto":
+        form_data["language"] = language
+    elif language is None and settings.GROQ_WHISPER_LANGUAGE:
         form_data["language"] = settings.GROQ_WHISPER_LANGUAGE
 
     last_exc: Optional[Exception] = None
@@ -228,6 +231,7 @@ async def transcribe_audio_bytes(
     ext: str,
     speaker_timeline: Optional[List[Dict[str, Any]]] = None,
     participants: Optional[List[Dict[str, Any]]] = None,
+    language: Optional[str] = None,
     dg_client: Any = default_dg_client,
     has_real_groq: bool = default_has_real_groq,
 ) -> Dict[str, Any]:
@@ -247,22 +251,34 @@ async def transcribe_audio_bytes(
     segments: List[Dict[str, Any]] = []
     if dg_client:
         try:
+            dg_kwargs: Dict[str, Any] = {
+                "request": audio_bytes,
+                "model": "nova-2",
+                "smart_format": True,
+                "diarize": True,
+                "utterances": True,
+            }
+            if language and language != "auto":
+                dg_kwargs["language"] = language
+            else:
+                dg_kwargs["detect_language"] = True
+
             response = await asyncio.to_thread(
                 dg_client.listen.v1.media.transcribe_file,
-                request=audio_bytes,
-                model="nova-2",
-                smart_format=True,
-                diarize=True,
-                utterances=True,
+                **dg_kwargs,
             )
             segments = extract_segments_from_deepgram(meeting_id, response)
         except Exception as exc:
             if not has_real_groq:
                 raise
             logger.warning("Deepgram failed (%s); falling back to Groq Whisper", exc)
-            segments = await transcribe_with_groq(meeting_id, audio_bytes, content_type, ext)
+            segments = await transcribe_with_groq(
+                meeting_id, audio_bytes, content_type, ext, language=language
+            )
     else:
-        segments = await transcribe_with_groq(meeting_id, audio_bytes, content_type, ext)
+        segments = await transcribe_with_groq(
+            meeting_id, audio_bytes, content_type, ext, language=language
+        )
 
     segments = apply_recall_speaker_names(segments, speaker_timeline or [], participants or [])
 

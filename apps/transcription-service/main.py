@@ -121,6 +121,7 @@ class TranscribeUrlRequest(BaseModel):
     recordingUrl: str
     speakerTimelineUrl: Optional[str] = None
     participantsUrl: Optional[str] = None
+    language: Optional[str] = "auto"
 
 
 @app.get("/health")
@@ -312,6 +313,7 @@ async def transcribe_url(req: TranscribeUrlRequest):
         ext,
         speaker_timeline=speaker_timeline,
         participants=participants,
+        language=req.language,
         dg_client=dg_client,
         has_real_groq=has_real_groq,
     )
