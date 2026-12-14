@@ -19,6 +19,17 @@ export async function markMeetingFailed(meetingId: string): Promise<void> {
 export async function runAiAnalysisAndPersist(payload: AnalyzeJobPayload): Promise<void> {
   const { meetingId, segments } = payload;
   const transcriptText = segments.map((s) => `${s.speaker}: ${s.text}`).join("\n");
+  const meeting = await prisma.meeting.findUnique({
+    where: { id: meetingId },
+    select: { outputLanguage: true, language: true, workspace: { select: { defaultLanguage: true } } },
+  });
+  const outputLanguage =
+    meeting?.outputLanguage ??
+    (meeting?.language && meeting.language !== "auto"
+      ? meeting.language
+      : meeting?.workspace?.defaultLanguage !== "auto"
+        ? meeting?.workspace?.defaultLanguage
+        : undefined);
 
   const aiResp = await fetch(`${env.AI_SERVICE_URL}/analyze`, {
     method: "POST",
@@ -32,6 +43,7 @@ export async function runAiAnalysisAndPersist(payload: AnalyzeJobPayload): Promi
       meeting_id: meetingId,
       transcript: transcriptText,
       segments,
+      ...(outputLanguage ? { output_language: outputLanguage } : {}),
     }),
     signal: AbortSignal.timeout(60_000),
   });

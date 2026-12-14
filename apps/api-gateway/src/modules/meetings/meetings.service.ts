@@ -1,4 +1,4 @@
-import { resolveMeetingAccess, resolveWorkspaceAccess } from "@motivecho/db";
+import { prisma, resolveMeetingAccess, resolveWorkspaceAccess } from "@motivecho/db";
 import {
   getCachedMeetingDetail,
   invalidateMeetingDetailCache,
@@ -12,6 +12,7 @@ import * as repo from "./meetings.repo.js";
 import type {
   CreateMeetingInput,
   MeetingQAInput,
+  TranslateMeetingInput,
   UpdateMeetingInput,
 } from "./meetings.schema.js";
 
@@ -167,4 +168,65 @@ export async function askMeetingQuestion(
     answer: string;
     citations: Array<{ speaker: string; text: string; startTimeMs: number }>;
   };
+}
+
+export async function translateMeeting(
+  userId: string,
+  meetingId: string,
+  input: TranslateMeetingInput
+) {
+  const access = await resolveMeetingAccess(userId, meetingId, "viewer");
+  if (!access) {
+    throw new AppError(404, "Meeting not found");
+  }
+
+  const meeting = await repo.findMeetingDetail(access.meetingId);
+  if (!meeting) {
+    throw new AppError(404, "Meeting not found");
+  }
+
+  const segments = await prisma.transcriptSegment.findMany({
+    where: { meetingId: access.meetingId },
+    orderBy: { startTimeMs: "asc" },
+    select: { id: true, speaker: true, text: true, startTimeMs: true },
+  });
+
+  const summaryLines = (meeting.aiSummary ?? "")
+    .split("\n")
+    .map((line) => line.replace(/^•\s*/, "").trim())
+    .filter(Boolean);
+
+  let aiResp: Response;
+  try {
+    aiResp = await fetch(`${env.AI_SERVICE_URL}/translate`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(env.INTERNAL_SERVICE_SECRET
+          ? { "x-service-token": env.INTERNAL_SERVICE_SECRET }
+          : {}),
+      },
+      body: JSON.stringify({
+        meeting_id: access.meetingId,
+        target_language: input.targetLanguage,
+        summary: summaryLines,
+        decisions: meeting.decisions ?? [],
+        action_items: (meeting.actionItems ?? []).map((a) => ({
+          owner: a.ownerName,
+          task: a.task,
+          deadline: a.deadline ?? "",
+        })),
+        segments,
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+  } catch {
+    throw new AppError(502, "AI translation service unavailable");
+  }
+
+  if (!aiResp.ok) {
+    throw new AppError(502, `AI translation failed (${aiResp.status})`);
+  }
+
+  return aiResp.json();
 }

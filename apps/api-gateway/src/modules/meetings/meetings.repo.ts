@@ -230,6 +230,8 @@ export async function updateMeetingById(meetingId: string, input: UpdateMeetingI
       ...(input.title !== undefined ? { title: input.title } : {}),
       ...(input.meetingUrl !== undefined ? { meetingUrl: input.meetingUrl } : {}),
       ...(input.status !== undefined ? { status: input.status } : {}),
+      ...(input.language !== undefined ? { language: input.language } : {}),
+      ...(input.outputLanguage !== undefined ? { outputLanguage: input.outputLanguage } : {}),
     },
     include: {
       participants: true,
@@ -254,13 +256,15 @@ export async function deleteMeetingById(meetingId: string) {
 
 export async function createMeetingRecord(
   workspaceId: string,
-  input: Pick<CreateMeetingInput, "title" | "meetingUrl">
+  input: Pick<CreateMeetingInput, "title" | "meetingUrl" | "language" | "outputLanguage">
 ) {
   return prisma.meeting.create({
     data: {
       workspaceId,
       title: input.title,
       meetingUrl: input.meetingUrl,
+      ...(input.language ? { language: input.language } : {}),
+      ...(input.outputLanguage !== undefined ? { outputLanguage: input.outputLanguage } : {}),
     },
   });
 }

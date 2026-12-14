@@ -10,6 +10,7 @@ export const UpdateWorkspaceSchema = z.object({
   autoJoinRule: AutoJoinRuleSchema.optional(),
   botName: z.string().trim().max(80).nullable().optional(),
   botConsentMessage: z.string().trim().max(500).nullable().optional(),
+  defaultLanguage: z.string().trim().min(2).max(16).optional(),
 });
 
 export const AddMemberSchema = z.object({

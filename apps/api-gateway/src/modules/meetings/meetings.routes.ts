@@ -3,9 +3,11 @@ import { validateBody } from "../../core/middleware/validate.js";
 import {
   CreateMeetingSchema,
   MeetingQASchema,
+  TranslateMeetingSchema,
   UpdateMeetingSchema,
   type CreateMeetingInput,
   type MeetingQAInput,
+  type TranslateMeetingInput,
   type UpdateMeetingInput,
 } from "./meetings.schema.js";
 import { parseStatusFilter } from "./meetings.repo.js";
@@ -86,6 +88,15 @@ router.post("/:id/qa", validateBody(MeetingQASchema), async (req, res) => {
     req.user!.sub,
     String(req.params.id),
     req.body as MeetingQAInput
+  );
+  res.json(result);
+});
+
+router.post("/:id/translate", validateBody(TranslateMeetingSchema), async (req, res) => {
+  const result = await meetingsService.translateMeeting(
+    req.user!.sub,
+    String(req.params.id),
+    req.body as TranslateMeetingInput
   );
   res.json(result);
 });

@@ -6,11 +6,23 @@ import time
 from typing import Optional
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
-from app.analyzer import answer_meeting_question, compute_participants, fallback_analyze
+from app.analyzer import (
+    answer_meeting_question,
+    compute_participants,
+    fallback_analyze,
+    translate_meeting_content,
+)
 from app.config import settings
 from app.events import nats_subscriber_loop
 from app.pipeline import handle_meeting_failure, process_meeting
-from app.schemas import AnalyzeRequest, MeetingAnalysis, QARequest, QAResponse
+from app.schemas import (
+    AnalyzeRequest,
+    MeetingAnalysis,
+    QARequest,
+    QAResponse,
+    TranslateRequest,
+    TranslateResponse,
+)
 
 __all__ = ["app", "compute_participants", "fallback_analyze", "process_meeting"]
 
@@ -74,7 +86,9 @@ def verify_service_token(x_service_token: Optional[str] = Header(default=None)) 
 @app.post("/analyze", response_model=MeetingAnalysis, dependencies=[Depends(verify_service_token)])
 async def analyze_meeting(req: AnalyzeRequest):
     try:
-        result = await process_meeting(req.meeting_id, req.transcript, req.segments)
+        result = await process_meeting(
+            req.meeting_id, req.transcript, req.segments, output_language=req.output_language
+        )
         return MeetingAnalysis(**result["analysis"])
     except Exception as exc:
         ERRORS_TOTAL.labels(service="ai-service", type=type(exc).__name__).inc()
@@ -93,3 +107,19 @@ async def qa_meeting(req: QARequest):
     except Exception as exc:
         ERRORS_TOTAL.labels(service="ai-service", type=type(exc).__name__).inc()
         raise HTTPException(status_code=500, detail="Meeting Q&A failed") from exc
+
+
+@app.post("/translate", response_model=TranslateResponse, dependencies=[Depends(verify_service_token)])
+async def translate_meeting(req: TranslateRequest):
+    try:
+        return await asyncio.to_thread(
+            translate_meeting_content,
+            req.target_language,
+            req.summary,
+            req.decisions,
+            [a.model_dump() for a in req.action_items],
+            [s.model_dump() for s in req.segments],
+        )
+    except Exception as exc:
+        ERRORS_TOTAL.labels(service="ai-service", type=type(exc).__name__).inc()
+        raise HTTPException(status_code=500, detail="Meeting translation failed") from exc

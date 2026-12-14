@@ -5,16 +5,24 @@ export const CreateMeetingSchema = z.object({
   title: z.string().min(1, "Title is required"),
   meetingUrl: z.url("Valid meeting URL is required"),
   workspaceId: z.uuid().optional(),
+  language: z.string().trim().min(2).max(16).optional(),
+  outputLanguage: z.string().trim().min(2).max(16).nullable().optional(),
 });
 
 export const UpdateMeetingSchema = z.object({
   title: z.string().min(1).optional(),
   meetingUrl: z.url().optional(),
   status: MeetingStatusSchema.optional(),
+  language: z.string().trim().min(2).max(16).optional(),
+  outputLanguage: z.string().trim().min(2).max(16).nullable().optional(),
 });
 
 export const MeetingQASchema = z.object({
   question: z.string().trim().min(2, "Question is required").max(1000),
+});
+
+export const TranslateMeetingSchema = z.object({
+  targetLanguage: z.string().trim().min(2, "Target language is required").max(16),
 });
 
 export const BotJoinBodySchema = z.object({
@@ -56,6 +64,7 @@ export const UpdateActionItemSchema = z.object({
 export type CreateMeetingInput = z.infer<typeof CreateMeetingSchema>;
 export type UpdateMeetingInput = z.infer<typeof UpdateMeetingSchema>;
 export type MeetingQAInput = z.infer<typeof MeetingQASchema>;
+export type TranslateMeetingInput = z.infer<typeof TranslateMeetingSchema>;
 export type BotJoinBodyInput = z.infer<typeof BotJoinBodySchema>;
 export type UploadRecordingInput = z.infer<typeof UploadRecordingSchema>;
 export type UpdateSegmentInput = z.infer<typeof UpdateSegmentSchema>;

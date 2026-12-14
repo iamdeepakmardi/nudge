@@ -6,7 +6,14 @@ from typing import Any, Dict, List, Optional
 from openai import OpenAI
 from prometheus_client import Counter
 from app.config import settings
-from app.schemas import ActionItemOut, MeetingAnalysis, QACitation, QAResponse
+from app.schemas import (
+    ActionItemOut,
+    MeetingAnalysis,
+    QACitation,
+    QAResponse,
+    TranslateResponse,
+    TranslateSegmentIn,
+)
 
 AI_TOKENS_USED = Counter(
     "ai_tokens_used_total",
@@ -98,7 +105,9 @@ def _call_chat_with_retry(**kwargs: Any) -> Any:
             if _is_non_transient_error(exc) or attempt >= 2:
                 raise
             time.sleep(0.5 * (2 ** attempt) + random.uniform(0, 0.25))
-    raise last_exc  # pragma: no cover
+    if last_exc is not None:  # pragma: no cover
+        raise last_exc
+    raise RuntimeError("Chat completion retry failed")  # pragma: no cover
 
 
 def _parse_json_object(raw: Optional[str], context: str) -> Dict[str, Any]:
@@ -111,7 +120,7 @@ def _parse_json_object(raw: Optional[str], context: str) -> Dict[str, Any]:
     return parsed
 
 
-def run_llm_analysis(transcript: str) -> MeetingAnalysis:
+def run_llm_analysis(transcript: str, output_language: Optional[str] = None) -> MeetingAnalysis:
     if not client:
         return fallback_analyze(transcript)
 
@@ -129,6 +138,12 @@ def run_llm_analysis(transcript: str) -> MeetingAnalysis:
         _record_token_usage(resp, settings.GROQ_MODEL)
         chunk_summaries.append(resp.choices[0].message.content or "")
 
+    lang_instruction = (
+        f" Write all values of summary, decisions, and action_items (task/deadline) in language '{output_language}'."
+        if output_language and output_language != "auto"
+        else ""
+    )
+
     combined = "\n\n".join(chunk_summaries)
     final = _call_chat_with_retry(
         model=settings.GROQ_MODEL,
@@ -142,6 +157,7 @@ def run_llm_analysis(transcript: str) -> MeetingAnalysis:
                     '"action_items" (array of { "owner": string, "task": string, "deadline": string }), '
                     '"sentiment_score" (float between -1.0 and 1.0), '
                     '"sentiment_label" ("positive" | "neutral" | "negative" | "mixed").'
+                    f"{lang_instruction}"
                 ),
             },
             {"role": "user", "content": combined},
@@ -239,3 +255,70 @@ def answer_meeting_question(question: str, segments: List[Dict[str, Any]]) -> QA
             for s in segments[:2]
         ]
     return QAResponse(answer=answer, citations=citations[:5])
+
+
+def translate_meeting_content(
+    target_language: str,
+    summary: List[str],
+    decisions: List[str],
+    action_items: List[Dict[str, Any]],
+    segments: List[Dict[str, Any]],
+) -> TranslateResponse:
+    if not client:
+        return TranslateResponse(
+            target_language=target_language,
+            summary=summary,
+            decisions=decisions,
+            action_items=[ActionItemOut(**item) for item in action_items],
+            segments=[TranslateSegmentIn(**seg) for seg in segments],
+        )
+
+    payload = {
+        "summary": summary,
+        "decisions": decisions,
+        "action_items": action_items,
+        "segments": [{"id": s.get("id"), "speaker": s.get("speaker"), "text": s.get("text")} for s in segments[:60]],
+    }
+    resp = _call_chat_with_retry(
+        model=settings.GROQ_MODEL,
+        response_format={"type": "json_object"},
+        messages=[
+            {
+                "role": "system",
+                "content": (
+                    f"Translate all human-readable text in the JSON into language '{target_language}'. "
+                    "Preserve the exact JSON keys and array lengths: "
+                    '"summary" (string[]), "decisions" (string[]), '
+                    '"action_items" (array of { "owner": string, "task": string, "deadline": string }), '
+                    '"segments" (array of { "id": string|null, "speaker": string, "text": string }).'
+                ),
+            },
+            {"role": "user", "content": json.dumps(payload)},
+        ],
+    )
+    _record_token_usage(resp, settings.GROQ_MODEL)
+    data = _parse_json_object(resp.choices[0].message.content, "meeting translation")
+    translated_segs = []
+    raw_segs = data.get("segments") or []
+    for idx, orig in enumerate(segments):
+        t_text = (
+            str(raw_segs[idx].get("text"))
+            if idx < len(raw_segs) and isinstance(raw_segs[idx], dict) and raw_segs[idx].get("text")
+            else str(orig.get("text") or "")
+        )
+        translated_segs.append(
+            TranslateSegmentIn(
+                id=orig.get("id"),
+                speaker=str(orig.get("speaker") or "Speaker"),
+                text=t_text,
+                startTimeMs=int(orig.get("startTimeMs") or 0),
+            )
+        )
+
+    return TranslateResponse(
+        target_language=target_language,
+        summary=[str(x) for x in (data.get("summary") or summary)],
+        decisions=[str(x) for x in (data.get("decisions") or decisions)],
+        action_items=[ActionItemOut(**item) for item in (data.get("action_items") or action_items)],
+        segments=translated_segs,
+    )

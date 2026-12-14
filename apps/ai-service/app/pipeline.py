@@ -21,8 +21,9 @@ async def process_meeting(
     transcript: str,
     segments: Optional[List[Dict[str, Any]]] = None,
     nc: Optional[Any] = None,
+    output_language: Optional[str] = None,
 ) -> Dict[str, Any]:
-    analysis = await asyncio.to_thread(run_llm_analysis, transcript)
+    analysis = await asyncio.to_thread(run_llm_analysis, transcript, output_language)
     participants = compute_participants(segments or [])
 
     try:
