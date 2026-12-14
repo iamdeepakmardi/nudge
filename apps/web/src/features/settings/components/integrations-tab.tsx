@@ -25,6 +25,10 @@ interface IntegrationsTabProps {
   activeWorkspaceId: string | null;
   integrations: Record<string, IntegrationRecord>;
   calendarConnected: boolean;
+  calendarProviders?: {
+    google: { connected: boolean };
+    microsoft: { connected: boolean };
+  };
   onStatus: (msg: string) => void;
 }
 
@@ -32,6 +36,7 @@ export function IntegrationsSettingsTab({
   activeWorkspaceId,
   integrations,
   calendarConnected,
+  calendarProviders,
   onStatus,
 }: IntegrationsTabProps) {
   const savedDrafts = useMemo(() => buildDrafts(integrations), [integrations]);
@@ -179,7 +184,18 @@ export function IntegrationsSettingsTab({
           <Badge variant="stone">Personal</Badge>
         </div>
 
-        <GoogleCalendarCard connected={calendarConnected} onStatus={onStatus} />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <GoogleCalendarCard
+            provider="google"
+            connected={calendarProviders?.google.connected ?? calendarConnected}
+            onStatus={onStatus}
+          />
+          <GoogleCalendarCard
+            provider="microsoft"
+            connected={calendarProviders?.microsoft.connected ?? false}
+            onStatus={onStatus}
+          />
+        </div>
       </section>
 
       <section className="space-y-3">

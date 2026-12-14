@@ -40,6 +40,11 @@ function MeetingDetailContent() {
   const [playbackRate, setPlaybackRate] = useState(1);
   const [currentAudioMs, setCurrentAudioMs] = useState(0);
   const [isAudioPlaying, setIsAudioPlaying] = useState(false);
+  const [translating, setTranslating] = useState(false);
+  const [translatedSummary, setTranslatedSummary] = useState<{
+    language: string;
+    summary: string;
+  } | null>(null);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -76,7 +81,27 @@ function MeetingDetailContent() {
       .catch(() => {
         if (active) setAudioState({ key: audioKey, url: null, error: true });
       });
-    return () => {
+    async function handleTranslate(targetLanguage: string) {
+    if (!id || !targetLanguage) {
+      setTranslatedSummary(null);
+      return;
+    }
+    setTranslating(true);
+    setError(null);
+    try {
+      const res = await meetingsApi.translate(id, targetLanguage);
+      setTranslatedSummary({
+        language: res.target_language,
+        summary: res.summary.map((line) => `• ${line}`).join("\n"),
+      });
+    } catch {
+      setError("Failed to translate meeting notes.");
+    } finally {
+      setTranslating(false);
+    }
+  }
+
+  return () => {
       active = false;
       if (objUrl) URL.revokeObjectURL(objUrl);
     };
@@ -165,7 +190,27 @@ function MeetingDetailContent() {
     }
 
     connectWs();
-    return () => {
+    async function handleTranslate(targetLanguage: string) {
+    if (!id || !targetLanguage) {
+      setTranslatedSummary(null);
+      return;
+    }
+    setTranslating(true);
+    setError(null);
+    try {
+      const res = await meetingsApi.translate(id, targetLanguage);
+      setTranslatedSummary({
+        language: res.target_language,
+        summary: res.summary.map((line) => `• ${line}`).join("\n"),
+      });
+    } catch {
+      setError("Failed to translate meeting notes.");
+    } finally {
+      setTranslating(false);
+    }
+  }
+
+  return () => {
       closed = true;
       if (timer) clearTimeout(timer);
       ws?.close();
@@ -310,6 +355,26 @@ function MeetingDetailContent() {
     : [];
   const canEdit = role !== null && role !== "viewer";
 
+  async function handleTranslate(targetLanguage: string) {
+    if (!id || !targetLanguage) {
+      setTranslatedSummary(null);
+      return;
+    }
+    setTranslating(true);
+    setError(null);
+    try {
+      const res = await meetingsApi.translate(id, targetLanguage);
+      setTranslatedSummary({
+        language: res.target_language,
+        summary: res.summary.map((line) => `• ${line}`).join("\n"),
+      });
+    } catch {
+      setError("Failed to translate meeting notes.");
+    } finally {
+      setTranslating(false);
+    }
+  }
+
   return (
     <>
       <Link
@@ -453,6 +518,22 @@ function MeetingDetailContent() {
                   <h2 className="font-semibold text-stone-900">AI Executive Summary</h2>
                   {hasExportableNotes && (
                     <div className="flex items-center gap-1.5">
+                      <select
+                        aria-label="Translate summary"
+                        disabled={translating}
+                        value={translatedSummary?.language ?? ""}
+                        onChange={(e) => void handleTranslate(e.target.value)}
+                        className="text-xs font-medium px-2 py-1 rounded-lg bg-stone-100 text-stone-700 border border-stone-200 focus:outline-none focus:border-orange-500 cursor-pointer"
+                      >
+                        <option value="">{translating ? "Translating..." : "Original"}</option>
+                        <option value="en">English</option>
+                        <option value="es">Spanish</option>
+                        <option value="fr">French</option>
+                        <option value="de">German</option>
+                        <option value="hi">Hindi</option>
+                        <option value="ja">Japanese</option>
+                        <option value="pt">Portuguese</option>
+                      </select>
                       <Download className="h-3.5 w-3.5 text-stone-400" />
                       <button
                         type="button"
@@ -471,9 +552,9 @@ function MeetingDetailContent() {
                     </div>
                   )}
                 </div>
-                {meeting.aiSummary ? (
+                {translatedSummary?.summary || meeting.aiSummary ? (
                   <p className="text-sm text-stone-700 whitespace-pre-line leading-relaxed">
-                    {meeting.aiSummary}
+                    {translatedSummary?.summary ?? meeting.aiSummary}
                   </p>
                 ) : (
                   <p className="text-sm text-stone-500">

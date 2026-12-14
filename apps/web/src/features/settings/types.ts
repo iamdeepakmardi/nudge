@@ -1,13 +1,10 @@
+import type { IntegrationConfig } from "@motivecho/types";
+
 export interface IntegrationRecord {
   provider: string;
   enabled: boolean;
   webhookUrl: string | null;
-  config?: {
-    notionApiKey?: string;
-    notionDatabaseId?: string;
-    hubspotAccessToken?: string;
-    hubspotDealId?: string;
-  } | null;
+  config?: IntegrationConfig | null;
   lastTestStatus?: string | null;
 }
 

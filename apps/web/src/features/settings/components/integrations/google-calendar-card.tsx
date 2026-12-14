@@ -3,16 +3,23 @@
 import { useState } from "react";
 import { ApiError, isSafeRedirectUrl } from "@/lib/api/client";
 import { Badge, Button, Card, Spinner } from "@/components/ui/ui";
-import { calendarApi } from "../../api";
+import { type CalendarProvider, calendarApi } from "../../api";
 import { useDisconnectCalendar } from "../../hooks/use-settings";
-import { GoogleCalendarIcon } from "./provider-icons";
+import { GoogleCalendarIcon, MicrosoftCalendarIcon } from "./provider-icons";
 
 interface GoogleCalendarCardProps {
+  provider?: CalendarProvider;
   connected: boolean;
   onStatus: (msg: string) => void;
 }
 
-export function GoogleCalendarCard({ connected, onStatus }: GoogleCalendarCardProps) {
+export function GoogleCalendarCard({
+  provider = "google",
+  connected,
+  onStatus,
+}: GoogleCalendarCardProps) {
+  const isMicrosoft = provider === "microsoft";
+  const label = isMicrosoft ? "Microsoft Outlook Calendar" : "Google Calendar";
   const [connecting, setConnecting] = useState(false);
   const [confirmDisconnect, setConfirmDisconnect] = useState(false);
   const disconnectMutation = useDisconnectCalendar();
@@ -21,18 +28,18 @@ export function GoogleCalendarCard({ connected, onStatus }: GoogleCalendarCardPr
   async function handleConnect() {
     setConnecting(true);
     try {
-      const data = await calendarApi.authUrl();
+      const data = await calendarApi.authUrl(provider);
       if (data.codeVerifier) sessionStorage.setItem("motivecho_pkce_verifier", data.codeVerifier);
       if (data.state) sessionStorage.setItem("motivecho_oauth_state", data.state);
       if (data.url) {
         if (!isSafeRedirectUrl(data.url)) {
-          onStatus("Invalid Google Calendar authorization URL.");
+          onStatus(`Invalid ${label} authorization URL.`);
           return;
         }
         window.location.assign(data.url);
       }
     } catch (err) {
-      onStatus(err instanceof ApiError ? err.message : "Failed to start Google Calendar auth.");
+      onStatus(err instanceof ApiError ? err.message : `Failed to start ${label} auth.`);
     } finally {
       setConnecting(false);
     }
@@ -40,11 +47,11 @@ export function GoogleCalendarCard({ connected, onStatus }: GoogleCalendarCardPr
 
   async function handleDisconnect() {
     try {
-      await disconnectMutation.mutateAsync();
+      await disconnectMutation.mutateAsync(provider);
       setConfirmDisconnect(false);
-      onStatus("Google Calendar disconnected.");
+      onStatus(`${label} disconnected.`);
     } catch {
-      onStatus("Failed to disconnect Google Calendar.");
+      onStatus(`Failed to disconnect ${label}.`);
     }
   }
 
@@ -53,11 +60,11 @@ export function GoogleCalendarCard({ connected, onStatus }: GoogleCalendarCardPr
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-start gap-3.5">
           <div className="h-10 w-10 rounded-xl bg-blue-50 border border-blue-100 flex items-center justify-center shrink-0">
-            <GoogleCalendarIcon />
+            {isMicrosoft ? <MicrosoftCalendarIcon /> : <GoogleCalendarIcon />}
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="font-semibold text-stone-900">Google Calendar</h3>
+              <h3 className="font-semibold text-stone-900">{label}</h3>
               <Badge variant={connected ? "emerald" : "stone"}>
                 <span
                   className={`h-1.5 w-1.5 rounded-full ${

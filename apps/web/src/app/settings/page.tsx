@@ -254,6 +254,7 @@ function SettingsContent() {
             activeWorkspaceId={activeWorkspaceId}
             integrations={integrations}
             calendarConnected={calendarConnected}
+            calendarProviders={calendarStatusQuery.data?.providers}
             onStatus={setStatus}
           />
         ))}

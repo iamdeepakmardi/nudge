@@ -70,6 +70,15 @@ export const meetingsApi = {
 
   analyze: (meetingId: string) => api.post<void>(`/api/meetings/${meetingId}/analyze`),
 
+  translate: (meetingId: string, targetLanguage: string) =>
+    api.post<{
+      target_language: string;
+      summary: string[];
+      decisions: string[];
+      action_items: Array<{ owner: string; task: string; deadline: string }>;
+      segments: Array<{ id?: string; speaker: string; text: string; startTimeMs: number }>;
+    }>(`/api/meetings/${meetingId}/translate`, { targetLanguage }),
+
   transcribeUpload: (
     meetingId: string,
     payload: { mode: "upload"; audioBase64: string; filename: string }
