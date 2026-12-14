@@ -4,17 +4,26 @@ import { validateBody } from "../../core/middleware/validate.js";
 import {
   AcceptInviteSchema,
   AddMemberSchema,
+  CreateTemplateSchema,
+  CreateTrackerSchema,
   CreateWorkspaceSchema,
   UpdateMemberSchema,
+  UpdateTemplateSchema,
+  UpdateTrackerSchema,
   UpdateWorkspaceSchema,
   type AcceptInviteInput,
   type AddMemberInput,
+  type CreateTemplateInput,
+  type CreateTrackerInput,
   type CreateWorkspaceInput,
   type UpdateMemberInput,
+  type UpdateTemplateInput,
+  type UpdateTrackerInput,
   type UpdateWorkspaceInput,
 } from "./workspaces.schema.js";
 import * as workspacesService from "./workspaces.service.js";
 import * as workspaceInsightsService from "./workspace-insights.service.js";
+import * as workspaceTrackersService from "./workspace-trackers.service.js";
 import { MeetingQASchema, type MeetingQAInput } from "../meetings/meetings.schema.js";
 
 const router: ExpressRouter = Router();
@@ -124,6 +133,70 @@ router.post("/:id/qa", validateBody(MeetingQASchema), async (req, res) => {
     req.user!.sub,
     String(req.params.id),
     (req.body as MeetingQAInput).question
+  );
+  res.json(result);
+});
+
+router.get("/:id/trackers", async (req, res) => {
+  res.json(await workspaceTrackersService.listTopicTrackers(req.user!.sub, String(req.params.id)));
+});
+
+router.post("/:id/trackers", validateBody(CreateTrackerSchema), async (req, res) => {
+  const result = await workspaceTrackersService.createTopicTracker(
+    req.user!.sub,
+    String(req.params.id),
+    req.body as CreateTrackerInput
+  );
+  res.status(201).json(result);
+});
+
+router.patch("/:id/trackers/:trackerId", validateBody(UpdateTrackerSchema), async (req, res) => {
+  const result = await workspaceTrackersService.updateTopicTracker(
+    req.user!.sub,
+    String(req.params.id),
+    String(req.params.trackerId),
+    req.body as UpdateTrackerInput
+  );
+  res.json(result);
+});
+
+router.delete("/:id/trackers/:trackerId", async (req, res) => {
+  const result = await workspaceTrackersService.deleteTopicTracker(
+    req.user!.sub,
+    String(req.params.id),
+    String(req.params.trackerId)
+  );
+  res.json(result);
+});
+
+router.get("/:id/templates", async (req, res) => {
+  res.json(await workspaceTrackersService.listSummaryTemplates(req.user!.sub, String(req.params.id)));
+});
+
+router.post("/:id/templates", validateBody(CreateTemplateSchema), async (req, res) => {
+  const result = await workspaceTrackersService.createSummaryTemplate(
+    req.user!.sub,
+    String(req.params.id),
+    req.body as CreateTemplateInput
+  );
+  res.status(201).json(result);
+});
+
+router.patch("/:id/templates/:templateId", validateBody(UpdateTemplateSchema), async (req, res) => {
+  const result = await workspaceTrackersService.updateSummaryTemplate(
+    req.user!.sub,
+    String(req.params.id),
+    String(req.params.templateId),
+    req.body as UpdateTemplateInput
+  );
+  res.json(result);
+});
+
+router.delete("/:id/templates/:templateId", async (req, res) => {
+  const result = await workspaceTrackersService.deleteSummaryTemplate(
+    req.user!.sub,
+    String(req.params.id),
+    String(req.params.templateId)
   );
   res.json(result);
 });

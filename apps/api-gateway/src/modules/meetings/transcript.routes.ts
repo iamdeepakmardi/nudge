@@ -67,7 +67,15 @@ router.post("/:id/transcribe", async (req, res) => {
 });
 
 router.post("/:id/analyze", async (req, res) => {
-  const result = await transcriptService.analyzeMeeting(req.user!.sub, String(req.params.id));
+  const templateKey =
+    req.body && typeof req.body === "object" && typeof req.body.templateKey === "string"
+      ? req.body.templateKey.trim() || undefined
+      : undefined;
+  const result = await transcriptService.analyzeMeeting(
+    req.user!.sub,
+    String(req.params.id),
+    templateKey
+  );
   res.status(202).json(result);
 });
 

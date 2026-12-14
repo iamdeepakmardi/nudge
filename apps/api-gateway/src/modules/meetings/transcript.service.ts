@@ -235,7 +235,11 @@ export async function triggerTranscription(userId: string, meetingId: string, re
   return startMeetingTranscription(meeting, req);
 }
 
-export async function analyzeMeeting(userId: string, meetingId: string) {
+export async function analyzeMeeting(
+  userId: string,
+  meetingId: string,
+  templateKey?: string
+) {
   const access = await resolveMeetingAccess(userId, meetingId, "member");
   if (!access) {
     throw new AppError(404, "Meeting not found or insufficient permissions");
@@ -266,7 +270,10 @@ export async function analyzeMeeting(userId: string, meetingId: string) {
 
   const meeting = await prisma.meeting.update({
     where: { id: access.meetingId },
-    data: { status: "processing" },
+    data: {
+      status: "processing",
+      ...(templateKey ? { templateKey } : {}),
+    },
     include: {
       participants: true,
       actionItems: {

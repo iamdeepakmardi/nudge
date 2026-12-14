@@ -1,6 +1,7 @@
 import { prisma } from "@motivecho/db";
 import { invalidateMeetingDetailCache } from "../../core/cache.js";
 import { env } from "../../core/env.js";
+import { resolveTemplatePrompt } from "../workspaces/templates.presets.js";
 import type { TranscriptSegmentDto } from "./transcription.service.js";
 
 export interface AnalyzeJobPayload {
@@ -21,7 +22,23 @@ export async function runAiAnalysisAndPersist(payload: AnalyzeJobPayload): Promi
   const transcriptText = segments.map((s) => `${s.speaker}: ${s.text}`).join("\n");
   const meeting = await prisma.meeting.findUnique({
     where: { id: meetingId },
-    select: { outputLanguage: true, language: true, workspace: { select: { defaultLanguage: true } } },
+    select: {
+      outputLanguage: true,
+      language: true,
+      templateKey: true,
+      workspace: {
+        select: {
+          defaultLanguage: true,
+          topicTrackers: {
+            where: { enabled: true },
+            select: { id: true, name: true, color: true, keywords: true },
+          },
+          summaryTemplates: {
+            select: { id: true, prompt: true },
+          },
+        },
+      },
+    },
   });
   const outputLanguage =
     meeting?.outputLanguage ??
@@ -30,6 +47,11 @@ export async function runAiAnalysisAndPersist(payload: AnalyzeJobPayload): Promi
       : meeting?.workspace?.defaultLanguage !== "auto"
         ? meeting?.workspace?.defaultLanguage
         : undefined);
+  const templatePrompt = resolveTemplatePrompt(
+    meeting?.templateKey,
+    meeting?.workspace?.summaryTemplates ?? []
+  );
+  const topicTrackers = meeting?.workspace?.topicTrackers ?? [];
 
   const aiResp = await fetch(`${env.AI_SERVICE_URL}/analyze`, {
     method: "POST",
@@ -44,6 +66,8 @@ export async function runAiAnalysisAndPersist(payload: AnalyzeJobPayload): Promi
       transcript: transcriptText,
       segments,
       ...(outputLanguage ? { output_language: outputLanguage } : {}),
+      ...(templatePrompt ? { template_prompt: templatePrompt } : {}),
+      ...(topicTrackers.length > 0 ? { topic_trackers: topicTrackers } : {}),
     }),
     signal: AbortSignal.timeout(60_000),
   });
