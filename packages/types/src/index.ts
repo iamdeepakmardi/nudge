@@ -106,6 +106,48 @@ export const ParticipantSummarySchema = z.object({
   talkPct: z.number(),
 });
 
+export const SmartChapterSchema = z.object({
+  title: z.string().min(1),
+  summary: z.string(),
+  startTimeMs: z.number().nonnegative(),
+  endTimeMs: z.number().nonnegative(),
+});
+
+export const TopicTrackerSchema = z.object({
+  id: z.uuid(),
+  workspaceId: z.uuid(),
+  name: z.string().min(1),
+  keywords: z.array(z.string().min(1)),
+  color: z.string().default("#f97316"),
+  enabled: z.boolean().default(true),
+});
+
+export const TopicMatchHitSchema = z.object({
+  keyword: z.string(),
+  segmentId: z.string().optional(),
+  speaker: z.string(),
+  text: z.string(),
+  startTimeMs: z.number().nonnegative(),
+});
+
+export const TopicMatchSchema = z.object({
+  trackerId: z.string(),
+  name: z.string(),
+  color: z.string(),
+  count: z.number().int().nonnegative(),
+  matches: z.array(TopicMatchHitSchema),
+});
+
+export const SummaryTemplateSchema = z.object({
+  id: z.string().min(1),
+  workspaceId: z.uuid().optional(),
+  name: z.string().min(1),
+  description: z.string().nullable().optional(),
+  prompt: z.string().min(1),
+  isDefault: z.boolean().optional(),
+  isPreset: z.boolean().optional(),
+});
+
 export const BotJoinRequestSchema = z.object({
   meetingId: z.uuid(),
   meetingUrl: z.url(),
@@ -293,6 +335,10 @@ export type BotStatus = z.infer<typeof BotStatusSchema>;
 export type SentimentLabel = z.infer<typeof SentimentLabelSchema>;
 export type IntegrationProvider = z.infer<typeof IntegrationProviderSchema>;
 export type CalendarProvider = z.infer<typeof CalendarProviderSchema>;
+export type SmartChapter = z.infer<typeof SmartChapterSchema>;
+export type TopicTracker = z.infer<typeof TopicTrackerSchema>;
+export type TopicMatch = z.infer<typeof TopicMatchSchema>;
+export type SummaryTemplate = z.infer<typeof SummaryTemplateSchema>;
 export type User = z.infer<typeof UserSchema>;
 export type WorkspaceMember = z.infer<typeof WorkspaceMemberSchema>;
 export type Meeting = z.infer<typeof MeetingSchema>;

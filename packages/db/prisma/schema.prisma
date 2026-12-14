@@ -131,6 +131,8 @@ model Workspace {
   meetings          Meeting[]
   meetingSeries     MeetingSeries[]
   integrations      Integration[]
+  topicTrackers     TopicTracker[]
+  summaryTemplates  SummaryTemplate[]
   createdAt         DateTime          @default(now())
 
   @@index([ownerId])
@@ -210,6 +212,9 @@ model Meeting {
   botStatus          BotStatus           @default(idle)
   language           String              @default("auto")
   outputLanguage     String?
+  templateKey        String              @default("general")
+  chapters           Json?
+  topicMatches       Json?
   startedAt          DateTime?
   endedAt            DateTime?
   createdAt          DateTime            @default(now())
@@ -277,6 +282,34 @@ model Integration {
   createdAt      DateTime  @default(now())
 
   @@unique([workspaceId, provider])
+}
+
+model TopicTracker {
+  id          String    @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  keywords    String[]
+  color       String    @default("#f97316")
+  enabled     Boolean   @default(true)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([workspaceId])
+}
+
+model SummaryTemplate {
+  id          String    @id @default(uuid())
+  workspaceId String
+  workspace   Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  name        String
+  description String?
+  prompt      String
+  isDefault   Boolean   @default(false)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([workspaceId])
 }
 
 model Subscription {

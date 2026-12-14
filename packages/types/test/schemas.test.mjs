@@ -5,6 +5,10 @@ import {
   IntegrationConfigSchema,
   IntegrationProviderSchema,
   NATSEventSchema,
+  SmartChapterSchema,
+  SummaryTemplateSchema,
+  TopicMatchSchema,
+  TopicTrackerSchema,
   TranscriptSegmentSchema,
 } from "../dist/index.js";
 
@@ -116,4 +120,57 @@ test("CalendarProviderSchema validates google and microsoft", () => {
   assert.equal(CalendarProviderSchema.safeParse("google").success, true);
   assert.equal(CalendarProviderSchema.safeParse("microsoft").success, true);
   assert.equal(CalendarProviderSchema.safeParse("apple").success, false);
+});
+
+test("SmartChapterSchema, TopicTrackerSchema, TopicMatchSchema, and SummaryTemplateSchema validate correctly", () => {
+  assert.equal(
+    SmartChapterSchema.safeParse({
+      title: "Pricing Discussion",
+      summary: "Reviewed annual discount tiers.",
+      startTimeMs: 12000,
+      endTimeMs: 45000,
+    }).success,
+    true
+  );
+
+  assert.equal(
+    TopicTrackerSchema.safeParse({
+      id: "550e8400-e29b-41d4-a716-446655440010",
+      workspaceId: "550e8400-e29b-41d4-a716-446655440011",
+      name: "Pricing Objections",
+      keywords: ["discount", "expensive", "budget"],
+      color: "#f97316",
+      enabled: true,
+    }).success,
+    true
+  );
+
+  assert.equal(
+    TopicMatchSchema.safeParse({
+      trackerId: "550e8400-e29b-41d4-a716-446655440010",
+      name: "Pricing Objections",
+      color: "#f97316",
+      count: 1,
+      matches: [
+        {
+          keyword: "discount",
+          speaker: "Alice",
+          text: "Can we get a 20% discount?",
+          startTimeMs: 15000,
+        },
+      ],
+    }).success,
+    true
+  );
+
+  assert.equal(
+    SummaryTemplateSchema.safeParse({
+      id: "sales_meddic",
+      name: "Sales (MEDDIC)",
+      description: "Extract Metrics, Economic Buyer, Decision Criteria, Pain, and Champion.",
+      prompt: "Focus on MEDDIC qualification.",
+      isPreset: true,
+    }).success,
+    true
+  );
 });
