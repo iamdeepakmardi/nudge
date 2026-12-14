@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import net from "node:net";
 import {
   decryptIntegrationConfig,
@@ -199,31 +200,13 @@ export async function upsertIntegration(
   };
 }
 
-export async function testIntegration(
-  userId: string,
-  rawProvider: string,
-  workspaceId?: string
-) {
-  const provider = parseProvider(rawProvider);
-  const access = await resolveWorkspaceAccess(userId, workspaceId, "admin");
-  if (!access) {
-    throw new AppError(403, "Admin or owner permission required");
-  }
-
-  const existing = await prisma.integration.findUnique({
-    where: {
-      workspaceId_provider: { workspaceId: access.workspaceId, provider },
-    },
-  });
-
-  if (!existing) {
-    throw new AppError(404, "Integration not configured yet");
-  }
-
+export async function testConfiguredProvider(
+  provider: IntegrationProvider,
+  cfg: Record<string, string>,
+  decryptedWebhookUrl: string | null
+): Promise<{ ok: boolean; message: string }> {
   let ok = false;
   let message = "Test failed";
-  const cfg = decryptIntegrationConfig(existing.config) ?? {};
-  const decryptedWebhookUrl = safeDecryptSecret(existing.webhookUrl);
 
   try {
     if (provider === "slack") {
@@ -269,10 +252,132 @@ export async function testIntegration(
         ok = resp.ok;
         message = ok ? "HubSpot API reachable" : `HubSpot returned ${resp.status}`;
       }
+    } else if (provider === "linear") {
+      if (!cfg.linearApiKey) {
+        message = "Missing Linear API key";
+      } else {
+        const resp = await fetch("https://api.linear.app/graphql", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: cfg.linearApiKey,
+          },
+          body: JSON.stringify({ query: "{ viewer { id } }" }),
+          signal: AbortSignal.timeout(10_000),
+        });
+        ok = resp.ok;
+        message = ok ? "Linear API reachable" : `Linear returned ${resp.status}`;
+      }
+    } else if (provider === "jira") {
+      const baseUrl = cfg.jiraBaseUrl?.replace(/\/+$/, "");
+      if (!baseUrl || !cfg.jiraEmail || !cfg.jiraApiToken) {
+        message = "Missing Jira URL, email, or API token";
+      } else {
+        const safeBase = validateWebhookUrl(baseUrl).replace(/\/+$/, "");
+        const auth = Buffer.from(`${cfg.jiraEmail}:${cfg.jiraApiToken}`).toString("base64");
+        const resp = await fetch(`${safeBase}/rest/api/3/myself`, {
+          headers: { Authorization: `Basic ${auth}`, Accept: "application/json" },
+          signal: AbortSignal.timeout(10_000),
+        });
+        ok = resp.ok;
+        message = ok ? "Jira API reachable" : `Jira returned ${resp.status}`;
+      }
+    } else if (provider === "asana") {
+      if (!cfg.asanaAccessToken) {
+        message = "Missing Asana access token";
+      } else {
+        const resp = await fetch("https://app.asana.com/api/1.0/users/me", {
+          headers: { Authorization: `Bearer ${cfg.asanaAccessToken}` },
+          signal: AbortSignal.timeout(10_000),
+        });
+        ok = resp.ok;
+        message = ok ? "Asana API reachable" : `Asana returned ${resp.status}`;
+      }
+    } else if (provider === "salesforce") {
+      const instanceUrl = cfg.salesforceInstanceUrl?.replace(/\/+$/, "");
+      if (!instanceUrl || !cfg.salesforceAccessToken) {
+        message = "Missing Salesforce instance URL or access token";
+      } else {
+        const safeUrl = validateWebhookUrl(instanceUrl).replace(/\/+$/, "");
+        const resp = await fetch(`${safeUrl}/services/data/v60.0/sobjects`, {
+          headers: { Authorization: `Bearer ${cfg.salesforceAccessToken}` },
+          signal: AbortSignal.timeout(10_000),
+        });
+        ok = resp.ok;
+        message = ok ? "Salesforce API reachable" : `Salesforce returned ${resp.status}`;
+      }
+    } else if (provider === "pipedrive") {
+      if (!cfg.pipedriveApiToken) {
+        message = "Missing Pipedrive API token";
+      } else {
+        const resp = await fetch(
+          `https://api.pipedrive.com/v1/users/me?api_token=${encodeURIComponent(cfg.pipedriveApiToken)}`,
+          { signal: AbortSignal.timeout(10_000) }
+        );
+        ok = resp.ok;
+        message = ok ? "Pipedrive API reachable" : `Pipedrive returned ${resp.status}`;
+      }
+    } else if (provider === "webhook") {
+      if (!decryptedWebhookUrl) {
+        message = "Missing Webhook URL";
+      } else {
+        const safeUrl = validateWebhookUrl(decryptedWebhookUrl);
+        const body = JSON.stringify({
+          event: "motivecho.test",
+          timestamp: new Date().toISOString(),
+          data: { message: "Motivecho webhook test" },
+        });
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+          "X-Motivecho-Event": "motivecho.test",
+        };
+        if (cfg.webhookSecret) {
+          headers["X-Motivecho-Signature"] =
+            "sha256=" +
+            crypto.createHmac("sha256", cfg.webhookSecret).update(body).digest("hex");
+        }
+        const resp = await fetch(safeUrl, {
+          method: "POST",
+          headers,
+          body,
+          redirect: "error",
+          signal: AbortSignal.timeout(10_000),
+        });
+        ok = resp.ok;
+        message = ok ? "Webhook delivered" : `Webhook returned ${resp.status}`;
+      }
     }
   } catch (err) {
     message = err instanceof Error ? err.message : "Network error during test";
   }
+
+  return { ok, message };
+}
+
+export async function testIntegration(
+  userId: string,
+  rawProvider: string,
+  workspaceId?: string
+) {
+  const provider = parseProvider(rawProvider);
+  const access = await resolveWorkspaceAccess(userId, workspaceId, "admin");
+  if (!access) {
+    throw new AppError(403, "Admin or owner permission required");
+  }
+
+  const existing = await prisma.integration.findUnique({
+    where: {
+      workspaceId_provider: { workspaceId: access.workspaceId, provider },
+    },
+  });
+
+  if (!existing) {
+    throw new AppError(404, "Integration not configured yet");
+  }
+
+  const cfg = decryptIntegrationConfig(existing.config) ?? {};
+  const decryptedWebhookUrl = safeDecryptSecret(existing.webhookUrl);
+  const { ok, message } = await testConfiguredProvider(provider, cfg, decryptedWebhookUrl);
 
   const updated = await prisma.integration.update({
     where: { id: existing.id },

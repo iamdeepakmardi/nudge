@@ -32,7 +32,17 @@ test("handleAiComplete respects disabled per-workspace integration settings", as
       notion: { enabled: false, webhookUrl: null },
     })
   );
-  assert.deepEqual(result, { slack: false, notion: false, hubspot: false });
+  assert.deepEqual(result, {
+    slack: false,
+    notion: false,
+    hubspot: false,
+    linear: false,
+    jira: false,
+    asana: false,
+    salesforce: false,
+    pipedrive: false,
+    webhook: false,
+  });
 });
 
 test("encryptSecret and decryptSecret round-trip and preserve legacy plaintext", () => {
@@ -127,7 +137,17 @@ test("handleAiComplete does not leak global env Slack/Notion when workspace has 
       { meetingId: "m-tenant", summary: "Confidential" },
       async () => ({ title: "Private Meeting" })
     );
-    assert.deepEqual(result, { slack: false, notion: false, hubspot: false });
+    assert.deepEqual(result, {
+    slack: false,
+    notion: false,
+    hubspot: false,
+    linear: false,
+    jira: false,
+    asana: false,
+    salesforce: false,
+    pipedrive: false,
+    webhook: false,
+  });
     assert.equal(called, false);
   } finally {
     globalThis.fetch = originalFetch;

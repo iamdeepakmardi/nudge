@@ -42,12 +42,19 @@ export async function getWorkspaceIntegrations(meetingId: string): Promise<Works
         webhookUrl: integration.webhookUrl ? decryptSecret(integration.webhookUrl) : null,
         config: parsedConfig,
       };
-      if (integration.provider === "slack") {
-        config.slack = setting;
-      } else if (integration.provider === "notion") {
-        config.notion = setting;
-      } else if (integration.provider === "hubspot") {
-        config.hubspot = setting;
+      const providerKey = integration.provider as keyof Omit<WorkspaceIntegrationConfig, "title">;
+      if (
+        providerKey === "slack" ||
+        providerKey === "notion" ||
+        providerKey === "hubspot" ||
+        providerKey === "linear" ||
+        providerKey === "jira" ||
+        providerKey === "asana" ||
+        providerKey === "salesforce" ||
+        providerKey === "pipedrive" ||
+        providerKey === "webhook"
+      ) {
+        config[providerKey] = setting;
       }
     }
 
