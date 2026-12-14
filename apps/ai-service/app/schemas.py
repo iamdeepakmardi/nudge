@@ -8,10 +8,25 @@ class ActionItemOut(BaseModel):
     deadline: str
 
 
+class ChapterOut(BaseModel):
+    title: str
+    summary: str
+    startTimeMs: int = 0
+    endTimeMs: int = 0
+
+
+class TopicTrackerIn(BaseModel):
+    id: str
+    name: str
+    color: str = "#f97316"
+    keywords: List[str] = Field(default_factory=list)
+
+
 class MeetingAnalysis(BaseModel):
     summary: List[str]
     decisions: List[str]
     action_items: List[ActionItemOut]
+    chapters: List[ChapterOut] = Field(default_factory=list)
     sentiment_score: float = Field(default=0.25, ge=-1.0, le=1.0)
     sentiment_label: str = "positive"
 
@@ -21,6 +36,8 @@ class AnalyzeRequest(BaseModel):
     transcript: str
     segments: Optional[List[Dict[str, Any]]] = None
     output_language: Optional[str] = None
+    template_prompt: Optional[str] = None
+    topic_trackers: Optional[List[TopicTrackerIn]] = None
 
 
 class QASegmentIn(BaseModel):

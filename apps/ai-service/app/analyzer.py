@@ -8,6 +8,7 @@ from prometheus_client import Counter
 from app.config import settings
 from app.schemas import (
     ActionItemOut,
+    ChapterOut,
     MeetingAnalysis,
     QACitation,
     QAResponse,
@@ -62,7 +63,46 @@ def compute_participants(segments: List[Dict[str, Any]]) -> List[Dict[str, Any]]
     ]
 
 
-def fallback_analyze(transcript: str) -> MeetingAnalysis:
+def compute_topic_matches(
+    segments: List[Dict[str, Any]],
+    trackers: List[Dict[str, Any]],
+) -> List[Dict[str, Any]]:
+    results: List[Dict[str, Any]] = []
+    for tracker in trackers:
+        keywords = [str(k).strip() for k in (tracker.get("keywords") or []) if str(k).strip()]
+        matches: List[Dict[str, Any]] = []
+        for seg in segments:
+            text = str(seg.get("text") or "")
+            lower_text = text.lower()
+            for kw in keywords:
+                pattern = rf"\b{re.escape(kw.lower())}\b" if kw.isalnum() else re.escape(kw.lower())
+                if re.search(pattern, lower_text):
+                    matches.append(
+                        {
+                            "keyword": kw,
+                            "segmentId": seg.get("id"),
+                            "speaker": str(seg.get("speaker") or "Speaker"),
+                            "text": text,
+                            "startTimeMs": int(seg.get("startTimeMs") or 0),
+                        }
+                    )
+                    break
+        results.append(
+            {
+                "trackerId": str(tracker.get("id") or ""),
+                "name": str(tracker.get("name") or ""),
+                "color": str(tracker.get("color") or "#f97316"),
+                "count": len(matches),
+                "matches": matches,
+            }
+        )
+    return results
+
+
+def fallback_analyze(
+    transcript: str,
+    segments: Optional[List[Dict[str, Any]]] = None,
+) -> MeetingAnalysis:
     lines = [line.strip() for line in transcript.splitlines() if line.strip()]
     summary = lines[:3] if lines else ["Meeting transcript processed."]
     action_items: List[ActionItemOut] = []
@@ -76,10 +116,21 @@ def fallback_analyze(transcript: str) -> MeetingAnalysis:
         action_items.append(
             ActionItemOut(owner="Team", task="Review meeting notes and confirm next steps", deadline="End of week")
         )
+    start_ms = int(segments[0].get("startTimeMs", 0)) if segments else 0
+    end_ms = int(segments[-1].get("endTimeMs", start_ms + 1000)) if segments else 60000
+    chapters = [
+        ChapterOut(
+            title="Meeting Overview",
+            summary=summary[0] if summary else "Meeting discussion.",
+            startTimeMs=start_ms,
+            endTimeMs=max(start_ms, end_ms),
+        )
+    ]
     return MeetingAnalysis(
         summary=summary,
         decisions=["Aligned on next sprint priorities and ownership."],
         action_items=action_items[:5],
+        chapters=chapters,
         sentiment_score=0.35,
         sentiment_label="positive",
     )
@@ -120,18 +171,33 @@ def _parse_json_object(raw: Optional[str], context: str) -> Dict[str, Any]:
     return parsed
 
 
-def run_llm_analysis(transcript: str, output_language: Optional[str] = None) -> MeetingAnalysis:
+def run_llm_analysis(
+    transcript: str,
+    output_language: Optional[str] = None,
+    template_prompt: Optional[str] = None,
+    segments: Optional[List[Dict[str, Any]]] = None,
+) -> MeetingAnalysis:
     if not client:
-        return fallback_analyze(transcript)
+        return fallback_analyze(transcript, segments=segments)
 
-    chunks = chunk_text(transcript)[:MAX_CHUNKS]
+    source_text = (
+        "\n".join(
+            f"[{_format_ms(int(s.get('startTimeMs', 0)))} | {int(s.get('startTimeMs', 0))}ms] "
+            f"{s.get('speaker', 'Speaker')}: {s.get('text', '')}"
+            for s in segments
+        )
+        if segments
+        else transcript
+    )
+
+    chunks = chunk_text(source_text)[:MAX_CHUNKS]
     chunk_summaries: List[str] = []
 
     for chunk in chunks:
         resp = _call_chat_with_retry(
             model=settings.GROQ_MODEL,
             messages=[
-                {"role": "system", "content": "Summarize this meeting transcript segment in 3 concise bullet points."},
+                {"role": "system", "content": "Summarize this meeting transcript segment in 3 concise bullet points, preserving key timestamps (in ms)."},
                 {"role": "user", "content": chunk},
             ],
         )
@@ -139,10 +205,11 @@ def run_llm_analysis(transcript: str, output_language: Optional[str] = None) -> 
         chunk_summaries.append(resp.choices[0].message.content or "")
 
     lang_instruction = (
-        f" Write all values of summary, decisions, and action_items (task/deadline) in language '{output_language}'."
+        f" Write all values of summary, decisions, chapters, and action_items (task/deadline) in language '{output_language}'."
         if output_language and output_language != "auto"
         else ""
     )
+    template_instruction = f" Follow this meeting template focus: {template_prompt.strip()}" if template_prompt else ""
 
     combined = "\n\n".join(chunk_summaries)
     final = _call_chat_with_retry(
@@ -155,9 +222,10 @@ def run_llm_analysis(transcript: str, output_language: Optional[str] = None) -> 
                     "Return valid JSON with keys: "
                     '"summary" (string[]), "decisions" (string[]), '
                     '"action_items" (array of { "owner": string, "task": string, "deadline": string }), '
+                    '"chapters" (array of { "title": string, "summary": string, "startTimeMs": int, "endTimeMs": int }), '
                     '"sentiment_score" (float between -1.0 and 1.0), '
                     '"sentiment_label" ("positive" | "neutral" | "negative" | "mixed").'
-                    f"{lang_instruction}"
+                    f"{template_instruction}{lang_instruction}"
                 ),
             },
             {"role": "user", "content": combined},

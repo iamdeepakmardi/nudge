@@ -1,5 +1,6 @@
+import json
 import uuid
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 import psycopg2
 from app.config import settings
@@ -73,10 +74,13 @@ def persist_to_postgres(
     meeting_id: str,
     analysis: MeetingAnalysis,
     participants: List[Dict[str, Any]],
+    topic_matches: Optional[List[Dict[str, Any]]] = None,
 ) -> None:
     if not settings.DATABASE_URL:
         return
     summary_text = "\n".join(f"• {s}" for s in analysis.summary)
+    chapters_json = json.dumps([c.model_dump() for c in analysis.chapters])
+    topic_matches_json = json.dumps(topic_matches or [])
 
     conn = psycopg2.connect(sanitize_pg_dsn(settings.DATABASE_URL), connect_timeout=5)
     try:
@@ -89,6 +93,8 @@ def persist_to_postgres(
                         "decisions" = %s,
                         "sentimentScore" = %s,
                         "sentimentLabel" = %s,
+                        "chapters" = %s::jsonb,
+                        "topicMatches" = %s::jsonb,
                         "status" = 'completed',
                         "endedAt" = COALESCE("endedAt", NOW())
                     WHERE "id" = %s
@@ -98,6 +104,8 @@ def persist_to_postgres(
                         analysis.decisions,
                         float(analysis.sentiment_score),
                         analysis.sentiment_label,
+                        chapters_json,
+                        topic_matches_json,
                         meeting_id,
                     ),
                 )

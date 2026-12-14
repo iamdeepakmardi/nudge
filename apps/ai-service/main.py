@@ -87,7 +87,12 @@ def verify_service_token(x_service_token: Optional[str] = Header(default=None)) 
 async def analyze_meeting(req: AnalyzeRequest):
     try:
         result = await process_meeting(
-            req.meeting_id, req.transcript, req.segments, output_language=req.output_language
+            req.meeting_id,
+            req.transcript,
+            req.segments,
+            output_language=req.output_language,
+            template_prompt=req.template_prompt,
+            topic_trackers=[t.model_dump() for t in (req.topic_trackers or [])],
         )
         return MeetingAnalysis(**result["analysis"])
     except Exception as exc:
