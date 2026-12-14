@@ -25,8 +25,15 @@ class TranscriptionServiceTests(unittest.IsolatedAsyncioTestCase):
             for d in docs:
                 d["_id"] = object()  # simulate Motor ObjectId mutation
 
-        with patch.object(db_sync.db.transcripts, "delete_many", new=AsyncMock()), \
-             patch.object(db_sync.db.transcripts, "insert_many", side_effect=fake_insert_many), \
+        class FakeTranscripts:
+            delete_many = AsyncMock()
+            insert_many = AsyncMock(side_effect=fake_insert_many)
+
+        class FakeDb:
+            transcripts = FakeTranscripts()
+
+        with patch.object(db_sync, "db", FakeDb()), \
+             patch.object(db_sync, "sync_segments_to_postgres_sync"), \
              patch.object(db_sync.nats, "connect", side_effect=RuntimeError("no nats")):
             await db_sync.save_and_publish_segments("m-1", segments)
 
