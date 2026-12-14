@@ -15,6 +15,7 @@ import {
 import { ApiError } from "@/lib/api/client";
 import { Spinner } from "@/components/ui/ui";
 import { SETTINGS_INPUT_CLASS } from "../types";
+import { WorkspaceTrackersAndTemplates } from "./workspace-trackers-card";
 
 interface WorkspaceTabProps {
   onStatus: (msg: string) => void;
@@ -473,6 +474,14 @@ export function WorkspaceSettingsTab({ onStatus }: WorkspaceTabProps) {
             </div>
           )}
         </div>
+      )}
+
+      {primaryWorkspace && (
+        <WorkspaceTrackersAndTemplates
+          workspaceId={primaryWorkspace.id}
+          canManage={canManageWorkspace}
+          onStatus={onStatus}
+        />
       )}
     </div>
   );

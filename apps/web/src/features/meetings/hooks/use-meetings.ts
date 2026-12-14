@@ -65,7 +65,7 @@ export function useDeleteMeeting() {
 export function useAnalyzeMeeting(meetingId: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => meetingsApi.analyze(meetingId),
+    mutationFn: (templateKey?: string) => meetingsApi.analyze(meetingId, templateKey),
     onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.meetings.detail(meetingId) }),
   });
 }

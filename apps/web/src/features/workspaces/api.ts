@@ -72,4 +72,52 @@ export const workspacesApi = {
 
   askQA: (workspaceId: string, question: string) =>
     api.post<WorkspaceQAResponse>(`/api/workspaces/${workspaceId}/qa`, { question }),
+
+  listTrackers: (workspaceId: string) =>
+    api.get<{
+      trackers: Array<{
+        id: string;
+        workspaceId: string;
+        name: string;
+        keywords: string[];
+        color: string;
+        enabled: boolean;
+      }>;
+    }>(`/api/workspaces/${workspaceId}/trackers`),
+
+  createTracker: (
+    workspaceId: string,
+    payload: { name: string; keywords: string[]; color?: string }
+  ) =>
+    api.post<{ tracker: { id: string; name: string; keywords: string[]; color: string; enabled: boolean } }>(
+      `/api/workspaces/${workspaceId}/trackers`,
+      payload
+    ),
+
+  updateTracker: (
+    workspaceId: string,
+    trackerId: string,
+    payload: { enabled?: boolean; name?: string; keywords?: string[] }
+  ) => api.patch<void>(`/api/workspaces/${workspaceId}/trackers/${trackerId}`, payload),
+
+  deleteTracker: (workspaceId: string, trackerId: string) =>
+    api.delete<void>(`/api/workspaces/${workspaceId}/trackers/${trackerId}`),
+
+  listTemplates: (workspaceId: string) =>
+    api.get<{
+      presets: Array<{ id: string; name: string; description: string; prompt: string; isPreset: true }>;
+      templates: Array<{ id: string; name: string; description?: string | null; prompt: string }>;
+    }>(`/api/workspaces/${workspaceId}/templates`),
+
+  createTemplate: (
+    workspaceId: string,
+    payload: { name: string; description?: string; prompt: string }
+  ) =>
+    api.post<{ template: { id: string; name: string; description?: string | null; prompt: string } }>(
+      `/api/workspaces/${workspaceId}/templates`,
+      payload
+    ),
+
+  deleteTemplate: (workspaceId: string, templateId: string) =>
+    api.delete<void>(`/api/workspaces/${workspaceId}/templates/${templateId}`),
 };

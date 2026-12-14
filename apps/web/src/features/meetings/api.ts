@@ -68,7 +68,8 @@ export const meetingsApi = {
     payload: { audioBase64: string; contentType: string; ext: string }
   ) => api.post<void>(`/api/meetings/${meetingId}/recording`, payload),
 
-  analyze: (meetingId: string) => api.post<void>(`/api/meetings/${meetingId}/analyze`),
+  analyze: (meetingId: string, templateKey?: string) =>
+    api.post<void>(`/api/meetings/${meetingId}/analyze`, templateKey ? { templateKey } : {}),
 
   translate: (meetingId: string, targetLanguage: string) =>
     api.post<{

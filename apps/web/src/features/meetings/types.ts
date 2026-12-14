@@ -1,3 +1,5 @@
+import type { SmartChapter, TopicMatch } from "@motivecho/types";
+
 export interface ActionItem {
   id: string;
   assigneeId?: string | null;
@@ -53,6 +55,9 @@ export interface MeetingDetail {
   decisions?: string[];
   sentimentScore?: number | null;
   sentimentLabel?: string | null;
+  templateKey?: string | null;
+  chapters?: SmartChapter[] | null;
+  topicMatches?: TopicMatch[] | null;
   recordingUrl?: string | null;
   botId?: string | null;
   botStatus?: string | null;

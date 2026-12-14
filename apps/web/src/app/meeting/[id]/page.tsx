@@ -3,10 +3,15 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AppShell } from "@/components/app-shell";
 import { useWorkspace } from "@/features/workspaces/context";
+import { workspacesApi } from "@/features/workspaces/api";
 import { ActionItemsPanel } from "@/features/meetings/components/action-items-panel";
+import {
+  SmartChaptersPanel,
+  TopicTrackersPanel,
+} from "@/features/meetings/components/chapters-and-trackers-panels";
 import { MeetingHeader } from "@/features/meetings/components/meeting-header";
 import { MeetingQACard } from "@/features/meetings/components/meeting-qa-card";
 import { ParticipantsPanel } from "@/features/meetings/components/participants-panel";
@@ -14,7 +19,7 @@ import { SeriesBar } from "@/features/meetings/components/series-bar";
 import { SeriesScheduleModal } from "@/features/meetings/components/series-schedule-modal";
 import { TranscriptPanel } from "@/features/meetings/components/transcript-panel";
 import { queryKeys } from "@/lib/query-keys";
-import { useMeetingDetail, useMeetingTranscript } from "@/features/meetings/hooks/use-meetings";
+import { useAnalyzeMeeting, useMeetingDetail, useMeetingTranscript } from "@/features/meetings/hooks/use-meetings";
 import { WS_URL, refreshAccessToken } from "@/lib/api/client";
 import { meetingsApi } from "@/features/meetings/api";
 import { useLiveAudioCapture } from "@/features/meetings/hooks/use-live-audio";
@@ -26,6 +31,13 @@ function MeetingDetailContent() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const { workspaces } = useWorkspace();
+  const meetingQuery = useMeetingDetail(id ?? "");
+  const meetingWorkspaceId = meetingQuery.data?.meeting?.workspaceId;
+  const templatesQuery = useQuery({
+    queryKey: ["workspace-templates", meetingWorkspaceId],
+    queryFn: () => workspacesApi.listTemplates(meetingWorkspaceId!),
+    enabled: Boolean(meetingWorkspaceId),
+  });
   const [interim, setInterim] = useState<TranscriptSegment | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
@@ -45,6 +57,8 @@ function MeetingDetailContent() {
     language: string;
     summary: string;
   } | null>(null);
+  const [selectedTemplate, setSelectedTemplate] = useState<string>("");
+  const analyzeMutation = useAnalyzeMeeting(id ?? "");
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -516,41 +530,76 @@ function MeetingDetailContent() {
               <div className="border border-stone-200 bg-white rounded-2xl p-5 shadow-xs">
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                   <h2 className="font-semibold text-stone-900">AI Executive Summary</h2>
-                  {hasExportableNotes && (
-                    <div className="flex items-center gap-1.5">
-                      <select
-                        aria-label="Translate summary"
-                        disabled={translating}
-                        value={translatedSummary?.language ?? ""}
-                        onChange={(e) => void handleTranslate(e.target.value)}
-                        className="text-xs font-medium px-2 py-1 rounded-lg bg-stone-100 text-stone-700 border border-stone-200 focus:outline-none focus:border-orange-500 cursor-pointer"
-                      >
-                        <option value="">{translating ? "Translating..." : "Original"}</option>
-                        <option value="en">English</option>
-                        <option value="es">Spanish</option>
-                        <option value="fr">French</option>
-                        <option value="de">German</option>
-                        <option value="hi">Hindi</option>
-                        <option value="ja">Japanese</option>
-                        <option value="pt">Portuguese</option>
-                      </select>
-                      <Download className="h-3.5 w-3.5 text-stone-400" />
-                      <button
-                        type="button"
-                        onClick={exportNotesMarkdown}
-                        className="text-xs font-medium px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-orange-50 text-stone-700 hover:text-orange-700 border border-stone-200 transition-colors cursor-pointer"
-                      >
-                        MD
-                      </button>
-                      <button
-                        type="button"
-                        onClick={exportNotesPdf}
-                        className="text-xs font-medium px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-orange-50 text-stone-700 hover:text-orange-700 border border-stone-200 transition-colors cursor-pointer"
-                      >
-                        PDF
-                      </button>
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {canEdit && segments.length > 0 && (
+                      <>
+                        <select
+                          aria-label="Summary template"
+                          value={selectedTemplate || meeting.templateKey || "general"}
+                          onChange={(e) => setSelectedTemplate(e.target.value)}
+                          className="text-xs font-medium px-2 py-1 rounded-lg bg-stone-100 text-stone-700 border border-stone-200 focus:outline-none focus:border-orange-500 cursor-pointer"
+                        >
+                          {(templatesQuery.data?.presets ?? [{ id: "general", name: "General Meeting" }]).map((p) => (
+                            <option key={p.id} value={p.id}>
+                              {p.name}
+                            </option>
+                          ))}
+                          {(templatesQuery.data?.templates ?? []).map((t) => (
+                            <option key={t.id} value={t.id}>
+                              {t.name}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={analyzeMutation.isPending}
+                          onClick={() =>
+                            void analyzeMutation.mutateAsync(
+                              selectedTemplate || meeting.templateKey || "general"
+                            )
+                          }
+                          className="text-xs font-medium px-2.5 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 transition-colors cursor-pointer disabled:opacity-50"
+                        >
+                          {analyzeMutation.isPending ? "Analyzing..." : "Re-analyze"}
+                        </button>
+                      </>
+                    )}
+                    {hasExportableNotes && (
+                      <>
+                        <select
+                          aria-label="Translate summary"
+                          disabled={translating}
+                          value={translatedSummary?.language ?? ""}
+                          onChange={(e) => void handleTranslate(e.target.value)}
+                          className="text-xs font-medium px-2 py-1 rounded-lg bg-stone-100 text-stone-700 border border-stone-200 focus:outline-none focus:border-orange-500 cursor-pointer"
+                        >
+                          <option value="">{translating ? "Translating..." : "Original"}</option>
+                          <option value="en">English</option>
+                          <option value="es">Spanish</option>
+                          <option value="fr">French</option>
+                          <option value="de">German</option>
+                          <option value="hi">Hindi</option>
+                          <option value="ja">Japanese</option>
+                          <option value="pt">Portuguese</option>
+                        </select>
+                        <Download className="h-3.5 w-3.5 text-stone-400" />
+                        <button
+                          type="button"
+                          onClick={exportNotesMarkdown}
+                          className="text-xs font-medium px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-orange-50 text-stone-700 hover:text-orange-700 border border-stone-200 transition-colors cursor-pointer"
+                        >
+                          MD
+                        </button>
+                        <button
+                          type="button"
+                          onClick={exportNotesPdf}
+                          className="text-xs font-medium px-2.5 py-1 rounded-lg bg-stone-100 hover:bg-orange-50 text-stone-700 hover:text-orange-700 border border-stone-200 transition-colors cursor-pointer"
+                        >
+                          PDF
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
                 {translatedSummary?.summary || meeting.aiSummary ? (
                   <p className="text-sm text-stone-700 whitespace-pre-line leading-relaxed">
@@ -604,7 +653,19 @@ function MeetingDetailContent() {
               />
             </div>
 
-            <ParticipantsPanel participants={meeting.participants} />
+              <div className="space-y-6">
+                <ParticipantsPanel participants={meeting.participants} />
+                <SmartChaptersPanel
+                  chapters={meeting.chapters ?? []}
+                  hasAudio={Boolean(audioObjectUrl)}
+                  onSeekToMs={seekToMs}
+                />
+                <TopicTrackersPanel
+                  topicMatches={meeting.topicMatches ?? []}
+                  hasAudio={Boolean(audioObjectUrl)}
+                  onSeekToMs={seekToMs}
+                />
+              </div>
           </div>
         </div>
       )}
