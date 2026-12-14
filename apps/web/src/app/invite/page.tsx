@@ -4,13 +4,16 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, CheckCircle2, Mic, Users, XCircle } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Spinner } from "@/components/ui/ui";
 import { ApiError } from "@/lib/api/client";
+import { queryKeys } from "@/lib/query-keys";
 import { useCurrentUser } from "@/features/auth/hooks/use-auth";
 import { workspacesApi } from "@/features/workspaces/api";
 
 function InviteContent() {
   const router = useRouter();
+  const queryClient = useQueryClient();
   const searchParams = useSearchParams();
   const token = searchParams.get("token") ?? searchParams.get("invite") ?? "";
   const email = searchParams.get("email") ?? "";
@@ -30,7 +33,10 @@ function InviteContent() {
     workspacesApi
       .acceptInvite(token)
       .then(() => {
-        if (!cancelled) setStatus("accepted");
+        if (!cancelled) {
+          void queryClient.invalidateQueries({ queryKey: queryKeys.workspaces.all });
+          setStatus("accepted");
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -45,7 +51,7 @@ function InviteContent() {
     return () => {
       cancelled = true;
     };
-  }, [hasSession, token]);
+  }, [hasSession, token, queryClient]);
 
   const inviteQuery = `token=${encodeURIComponent(token)}${
     email ? `&email=${encodeURIComponent(email)}` : ""
