@@ -1,10 +1,11 @@
+from __future__ import annotations
+
 import json
 import random
 import re
 import time
-from typing import Any, Dict, List, Optional
-from openai import OpenAI
-from prometheus_client import Counter
+from typing import Any
+
 from app.config import settings
 from app.schemas import (
     ActionItemOut,
@@ -15,6 +16,8 @@ from app.schemas import (
     TranslateResponse,
     TranslateSegmentIn,
 )
+from openai import OpenAI
+from prometheus_client import Counter
 
 AI_TOKENS_USED = Counter(
     "ai_tokens_used_total",
@@ -45,12 +48,12 @@ def _record_token_usage(resp: Any, model: str) -> None:
         AI_TOKENS_USED.labels(service="ai-service", model=model, kind="completion").inc(completion_tokens)
 
 
-def chunk_text(text: str, max_chars: int = 6000) -> List[str]:
+def chunk_text(text: str, max_chars: int = 6000) -> list[str]:
     return [text[i : i + max_chars] for i in range(0, len(text), max_chars)] or [""]
 
 
-def compute_participants(segments: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    totals: Dict[str, int] = {}
+def compute_participants(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    totals: dict[str, int] = {}
     for seg in segments:
         speaker = str(seg.get("speaker") or "Speaker 0")
         dur = max(1, int(seg.get("endTimeMs", 0)) - int(seg.get("startTimeMs", 0)))
@@ -64,13 +67,13 @@ def compute_participants(segments: List[Dict[str, Any]]) -> List[Dict[str, Any]]
 
 
 def compute_topic_matches(
-    segments: List[Dict[str, Any]],
-    trackers: List[Dict[str, Any]],
-) -> List[Dict[str, Any]]:
-    results: List[Dict[str, Any]] = []
+    segments: list[dict[str, Any]],
+    trackers: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    results: list[dict[str, Any]] = []
     for tracker in trackers:
         keywords = [str(k).strip() for k in (tracker.get("keywords") or []) if str(k).strip()]
-        matches: List[Dict[str, Any]] = []
+        matches: list[dict[str, Any]] = []
         for seg in segments:
             text = str(seg.get("text") or "")
             lower_text = text.lower()
@@ -101,11 +104,11 @@ def compute_topic_matches(
 
 def fallback_analyze(
     transcript: str,
-    segments: Optional[List[Dict[str, Any]]] = None,
+    segments: list[dict[str, Any]] | None = None,
 ) -> MeetingAnalysis:
     lines = [line.strip() for line in transcript.splitlines() if line.strip()]
     summary = lines[:3] if lines else ["Meeting transcript processed."]
-    action_items: List[ActionItemOut] = []
+    action_items: list[ActionItemOut] = []
     for line in lines:
         lower = line.lower()
         if any(kw in lower for kw in ("will ", "can you ", "action", "by friday", "by thursday", "follow up")):
@@ -147,7 +150,9 @@ def _is_non_transient_error(exc: Exception) -> bool:
 
 
 def _call_chat_with_retry(**kwargs: Any) -> Any:
-    last_exc: Optional[Exception] = None
+    if client is None:
+        raise RuntimeError("OpenAI client is not configured")
+    last_exc: Exception | None = None
     for attempt in range(3):
         try:
             return client.chat.completions.create(**kwargs)
@@ -161,21 +166,21 @@ def _call_chat_with_retry(**kwargs: Any) -> Any:
     raise RuntimeError("Chat completion retry failed")  # pragma: no cover
 
 
-def _parse_json_object(raw: Optional[str], context: str) -> Dict[str, Any]:
+def _parse_json_object(raw: str | None, context: str) -> dict[str, Any]:
     try:
         parsed = json.loads(raw or "{}")
     except json.JSONDecodeError as exc:
         raise ValueError(f"Malformed JSON from LLM during {context}: {exc}") from exc
     if not isinstance(parsed, dict):
-        raise ValueError(f"Expected JSON object from LLM during {context}")
+        raise ValueError(f"Expected JSON object from LLM during {context}")  # noqa: TRY004
     return parsed
 
 
 def run_llm_analysis(
     transcript: str,
-    output_language: Optional[str] = None,
-    template_prompt: Optional[str] = None,
-    segments: Optional[List[Dict[str, Any]]] = None,
+    output_language: str | None = None,
+    template_prompt: str | None = None,
+    segments: list[dict[str, Any]] | None = None,
 ) -> MeetingAnalysis:
     if not client:
         return fallback_analyze(transcript, segments=segments)
@@ -191,7 +196,7 @@ def run_llm_analysis(
     )
 
     chunks = chunk_text(source_text)[:MAX_CHUNKS]
-    chunk_summaries: List[str] = []
+    chunk_summaries: list[str] = []
 
     for chunk in chunks:
         resp = _call_chat_with_retry(
@@ -241,7 +246,7 @@ def _format_ms(ms: int) -> str:
     return f"{total_sec // 60:02d}:{total_sec % 60:02d}"
 
 
-def _fallback_qa(question: str, segments: List[Dict[str, Any]]) -> QAResponse:
+def _fallback_qa(question: str, segments: list[dict[str, Any]]) -> QAResponse:
     q_tokens = set(re.findall(r"[a-z0-9]{3,}", question.lower()))
     scored = []
     for idx, seg in enumerate(segments):
@@ -266,7 +271,7 @@ def _fallback_qa(question: str, segments: List[Dict[str, Any]]) -> QAResponse:
     )
 
 
-def answer_meeting_question(question: str, segments: List[Dict[str, Any]]) -> QAResponse:
+def answer_meeting_question(question: str, segments: list[dict[str, Any]]) -> QAResponse:
     if not segments:
         return QAResponse(
             answer="No transcript segments are available for this meeting yet.",
@@ -302,7 +307,7 @@ def answer_meeting_question(question: str, segments: List[Dict[str, Any]]) -> QA
     data = _parse_json_object(resp.choices[0].message.content, "meeting Q&A")
     answer = str(data.get("answer") or "Unable to answer from the available transcript.")
     raw_indices = data.get("citation_indices") or []
-    citations: List[QACitation] = []
+    citations: list[QACitation] = []
     for raw_idx in raw_indices:
         if isinstance(raw_idx, int) and 0 <= raw_idx < len(segments):
             s = segments[raw_idx]
@@ -327,10 +332,10 @@ def answer_meeting_question(question: str, segments: List[Dict[str, Any]]) -> QA
 
 def translate_meeting_content(
     target_language: str,
-    summary: List[str],
-    decisions: List[str],
-    action_items: List[Dict[str, Any]],
-    segments: List[Dict[str, Any]],
+    summary: list[str],
+    decisions: list[str],
+    action_items: list[dict[str, Any]],
+    segments: list[dict[str, Any]],
 ) -> TranslateResponse:
     if not client:
         return TranslateResponse(
