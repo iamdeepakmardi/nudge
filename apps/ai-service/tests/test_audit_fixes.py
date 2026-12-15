@@ -70,8 +70,9 @@ class AiServiceAuditFixesTests(unittest.TestCase):
 
     def test_verify_service_token_fails_closed_in_production(self):
         import os
-        from fastapi import HTTPException
+
         import main as ai_main
+        from fastapi import HTTPException
 
         prev_env = os.environ.get("NODE_ENV")
         os.environ["NODE_ENV"] = "production"

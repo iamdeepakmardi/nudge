@@ -1,17 +1,15 @@
+from __future__ import annotations
+
 import asyncio
 import hmac
 import ipaddress
 import os
 import socket
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 from urllib.parse import urlparse
 
-from fastapi import Depends, FastAPI, File, Header, HTTPException, Query, Request, Response, UploadFile, WebSocket
 import httpx
-from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
-from pydantic import BaseModel
-
 from config import (
     HTTP_REQUEST_DURATION,
     capture_backend_error,
@@ -27,7 +25,22 @@ from db_sync import (
     sync_segments_to_postgres_sync,
     update_segment_in_postgres_sync,
 )
-from providers import infer_media_ext as _infer_media_ext, transcribe_audio_bytes
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    WebSocket,
+)
+from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
+from providers import infer_media_ext as _infer_media_ext
+from providers import transcribe_audio_bytes
+from pydantic import BaseModel
 from ws_live import handle_ws_transcribe_live
 
 app = FastAPI(title="Motivecho Transcription Service")
@@ -36,7 +49,7 @@ app = FastAPI(title="Motivecho Transcription Service")
 MAX_AUDIO_BYTES = 200 * 1024 * 1024  # 200 MB
 
 
-def verify_service_token(x_service_token: Optional[str] = Header(default=None)) -> None:
+def verify_service_token(x_service_token: Optional[str] = Header(default=None)) -> None:  # noqa: UP045
     secret = os.getenv("INTERNAL_SERVICE_SECRET", "")
     if not secret:
         env_name = os.getenv("NODE_ENV", os.getenv("APP_ENV", "development")).lower()
@@ -71,7 +84,7 @@ def validate_external_url(raw_url: str) -> str:
         try:
             addr_info = socket.getaddrinfo(host, None)
             for entry in addr_info:
-                resolved_ip = entry[4][0]
+                resolved_ip = str(entry[4][0])
                 _check_ip_address(resolved_ip)
         except socket.gaierror:
             pass
@@ -103,12 +116,12 @@ class SegmentInput(BaseModel):
 
 
 class SeedSegmentsRequest(BaseModel):
-    segments: List[SegmentInput]
+    segments: list[SegmentInput]
 
 
 class UpdateSegmentRequest(BaseModel):
-    text: Optional[str] = None
-    speaker: Optional[str] = None
+    text: Optional[str] = None  # noqa: UP045
+    speaker: Optional[str] = None  # noqa: UP045
 
 
 class RenameSpeakerRequest(BaseModel):
@@ -119,9 +132,9 @@ class RenameSpeakerRequest(BaseModel):
 class TranscribeUrlRequest(BaseModel):
     meetingId: str
     recordingUrl: str
-    speakerTimelineUrl: Optional[str] = None
-    participantsUrl: Optional[str] = None
-    language: Optional[str] = "auto"
+    speakerTimelineUrl: Optional[str] = None  # noqa: UP045
+    participantsUrl: Optional[str] = None  # noqa: UP045
+    language: Optional[str] = "auto"  # noqa: UP045
 
 
 @app.get("/health")
@@ -177,7 +190,7 @@ async def save_transcripts(meeting_id: str, req: SeedSegmentsRequest):
 
 @app.patch("/transcripts/{meeting_id}/segments/{segment_id}", dependencies=[Depends(verify_service_token)])
 async def update_segment(meeting_id: str, segment_id: str, req: UpdateSegmentRequest):
-    updates: Dict[str, Any] = {}
+    updates: dict[str, Any] = {}
     if req.text is not None:
         updates["text"] = req.text
     if req.speaker is not None:
@@ -271,8 +284,8 @@ async def transcribe_url(req: TranscribeUrlRequest):
     )
     participants_url = validate_external_url(req.participantsUrl) if req.participantsUrl else None
 
-    speaker_timeline: List[Dict[str, Any]] = []
-    participants: List[Dict[str, Any]] = []
+    speaker_timeline: list[dict[str, Any]] = []
+    participants: list[dict[str, Any]] = []
     async with httpx.AsyncClient(timeout=120.0, follow_redirects=False) as client:
         resp = await client.get(recording_url)
         if resp.status_code >= 400:

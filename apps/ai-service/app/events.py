@@ -1,7 +1,10 @@
+from __future__ import annotations
+
 import asyncio
 import json
 import logging
-from typing import Any, Dict, Optional
+from typing import Any
+
 import nats
 from app.config import settings
 
@@ -10,8 +13,8 @@ logger = logging.getLogger("ai-service")
 
 async def publish_nats_event(
     subject: str,
-    payload: Dict[str, Any],
-    nc: Optional[Any] = None,
+    payload: dict[str, Any],
+    nc: Any | None = None,
     raise_on_error: bool = False,
 ) -> None:
     try:
@@ -32,16 +35,16 @@ async def publish_nats_event(
             raise
 
 
-async def publish_ai_complete(payload: Dict[str, Any], nc: Optional[Any] = None) -> None:
+async def publish_ai_complete(payload: dict[str, Any], nc: Any | None = None) -> None:
     await publish_nats_event("ai.complete", payload, nc=nc, raise_on_error=True)
 
 
-async def publish_ai_failed(meeting_id: str, error: str, nc: Optional[Any] = None) -> None:
+async def publish_ai_failed(meeting_id: str, error: str, nc: Any | None = None) -> None:
     await publish_nats_event("ai.failed", {"meetingId": meeting_id, "error": error}, nc=nc)
 
 
 async def process_nats_message(
-    msg: Any, on_transcript_complete: Any, on_failure: Any, nc: Optional[Any] = None
+    msg: Any, on_transcript_complete: Any, on_failure: Any, nc: Any | None = None
 ) -> None:
     meeting_id = None
     try:

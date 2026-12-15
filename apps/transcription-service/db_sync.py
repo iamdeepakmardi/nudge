@@ -1,11 +1,12 @@
+from __future__ import annotations
+
 import asyncio
 import json
-from typing import Any, Dict, List, Optional
+from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import nats
 import psycopg2
-
 from config import capture_backend_error, db, settings
 
 
@@ -21,9 +22,9 @@ def sanitize_pg_dsn(dsn: str) -> str:
 
 def sync_segments_to_postgres_sync(
     meeting_id: str,
-    segments: List[Dict[str, Any]],
-    recording_key: Optional[str] = None,
-    recording_url: Optional[str] = None,
+    segments: list[dict[str, Any]],
+    recording_key: str | None = None,
+    recording_url: str | None = None,
 ) -> None:
     if not settings.DATABASE_URL:
         return
@@ -65,13 +66,13 @@ def sync_segments_to_postgres_sync(
 def update_segment_in_postgres_sync(
     meeting_id: str,
     segment_id: str,
-    text: Optional[str] = None,
-    speaker: Optional[str] = None,
+    text: str | None = None,
+    speaker: str | None = None,
 ) -> None:
     if not settings.DATABASE_URL or (text is None and speaker is None):
         return
-    clauses: List[str] = []
-    params: List[Any] = []
+    clauses: list[str] = []
+    params: list[Any] = []
     if text is not None:
         clauses.append('"text" = %s')
         params.append(text)
@@ -113,10 +114,10 @@ def rename_speaker_in_postgres_sync(
 
 async def save_and_publish_segments(
     meeting_id: str,
-    segments: List[dict[str, Any]],
+    segments: list[dict[str, Any]],
     stream_delay_s: float = 0.0,
-    recording_key: Optional[str] = None,
-    recording_url: Optional[str] = None,
+    recording_key: str | None = None,
+    recording_url: str | None = None,
 ) -> None:
     # Copy dicts so Motor's insert_many adding _id: ObjectId(...) never mutates our response/NATS dicts
     try:
@@ -137,7 +138,7 @@ async def save_and_publish_segments(
     except Exception as exc:
         capture_backend_error("postgres_sync", exc, meetingId=meeting_id)
 
-    last_exc: Optional[Exception] = None
+    last_exc: Exception | None = None
     for attempt in range(3):
         nc = None
         try:
@@ -146,7 +147,7 @@ async def save_and_publish_segments(
                 await nc.publish("transcript.chunk", json.dumps(seg).encode())
                 if stream_delay_s > 0:
                     await asyncio.sleep(stream_delay_s)
-            complete_payload: Dict[str, Any] = {"meetingId": meeting_id, "segments": segments}
+            complete_payload: dict[str, Any] = {"meetingId": meeting_id, "segments": segments}
             if recording_url:
                 complete_payload["recordingUrl"] = recording_url
             if recording_key:

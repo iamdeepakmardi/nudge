@@ -1,6 +1,7 @@
 import json
 import unittest
 from unittest.mock import AsyncMock, patch
+
 import db_sync
 import main as ts_main
 import providers
@@ -42,8 +43,9 @@ class TranscriptionServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Hello team", serialized)
 
     async def test_transcribe_file_requires_real_deepgram(self):
-        from fastapi import HTTPException, UploadFile
         import io
+
+        from fastapi import HTTPException, UploadFile
 
         upload = UploadFile(filename="test.webm", file=io.BytesIO(b"fake-audio"))
         with patch.object(ts_main, "dg_client", None), patch.object(ts_main, "has_real_groq", False):

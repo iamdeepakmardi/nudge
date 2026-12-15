@@ -1,8 +1,9 @@
 import unittest
 from types import SimpleNamespace
-from unittest.mock import AsyncMock, MagicMock, patch
-from fastapi.testclient import TestClient
+from unittest.mock import AsyncMock, patch
+
 import main as ai_main
+from fastapi.testclient import TestClient
 
 
 class AIServiceTests(unittest.TestCase):

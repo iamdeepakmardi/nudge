@@ -5,8 +5,8 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from fastapi import HTTPException  # noqa: E402
 import main as transcription_main  # noqa: E402
+from fastapi import HTTPException  # noqa: E402
 
 
 class TranscriptionSecurityTests(unittest.TestCase):

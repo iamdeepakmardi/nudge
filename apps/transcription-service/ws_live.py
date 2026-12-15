@@ -1,23 +1,23 @@
+from __future__ import annotations
+
 import asyncio
 import json
-from typing import Any, Dict, List
 import uuid
+from typing import Any
 
-from fastapi import WebSocket, WebSocketDisconnect
 import nats
 import websockets
-
 from auth import verify_jwt_token, verify_meeting_access_sync
 from config import capture_backend_error, has_real_deepgram, has_real_groq, settings
 from db_sync import save_and_publish_segments
+from fastapi import WebSocket, WebSocketDisconnect
 from providers import transcribe_with_groq
 from storage import s3_storage
-
 
 MAX_WS_AUDIO_BYTES = 200 * 1024 * 1024  # 200 MB
 
 
-async def _safe_publish_chunk(nc: Any, seg: Dict[str, Any]) -> None:
+async def _safe_publish_chunk(nc: Any, seg: dict[str, Any]) -> None:
     if not nc:
         return
     try:
@@ -59,7 +59,7 @@ async def handle_ws_transcribe_live(websocket: WebSocket, meeting_id: str) -> No
 
     await websocket.accept()
     audio_buffer = bytearray()
-    final_segments: List[Dict[str, Any]] = []
+    final_segments: list[dict[str, Any]] = []
 
     nc = None
     try:
@@ -128,7 +128,7 @@ async def handle_ws_transcribe_live(websocket: WebSocket, meeting_id: str) -> No
                             await dg_ws.send(json.dumps({"type": "CloseStream"}))
                             try:
                                 await asyncio.wait_for(reader_task, timeout=2.0)
-                            except (asyncio.TimeoutError, asyncio.CancelledError):
+                            except (TimeoutError, asyncio.CancelledError):
                                 pass
                             break
                 except WebSocketDisconnect:

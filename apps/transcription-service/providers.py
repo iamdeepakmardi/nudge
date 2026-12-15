@@ -1,18 +1,19 @@
+from __future__ import annotations
+
 import asyncio
-from typing import Any, Dict, List, Optional, Tuple
 import uuid
+from typing import Any
 
-from fastapi import HTTPException
 import httpx
-
 from config import dg_client as default_dg_client
 from config import has_real_groq as default_has_real_groq
 from config import logger, settings
 from db_sync import save_and_publish_segments
+from fastapi import HTTPException
 from storage import s3_storage
 
 
-def extract_segments_from_deepgram(meeting_id: str, response: Any) -> List[Dict[str, Any]]:
+def extract_segments_from_deepgram(meeting_id: str, response: Any) -> list[dict[str, Any]]:
     results = getattr(response, "results", None)
     utterances = (getattr(results, "utterances", None) if results else None) or []
     if utterances:
@@ -80,9 +81,9 @@ def infer_media_ext(url: str, content_type: str) -> str:
     return "mp4"
 
 
-def extract_segments_from_groq(meeting_id: str, data: Dict[str, Any]) -> List[Dict[str, Any]]:
+def extract_segments_from_groq(meeting_id: str, data: dict[str, Any]) -> list[dict[str, Any]]:
     raw_segments = data.get("segments") or []
-    segments: List[Dict[str, Any]] = []
+    segments: list[dict[str, Any]] = []
     for seg in raw_segments:
         text = (seg.get("text") or "").strip()
         if not text:
@@ -133,9 +134,9 @@ async def transcribe_with_groq(
     audio_bytes: bytes,
     content_type: str,
     ext: str,
-    language: Optional[str] = None,
-) -> List[Dict[str, Any]]:
-    form_data: Dict[str, str] = {
+    language: str | None = None,
+) -> list[dict[str, Any]]:
+    form_data: dict[str, str] = {
         "model": settings.GROQ_WHISPER_MODEL,
         "response_format": "verbose_json",
     }
@@ -144,7 +145,7 @@ async def transcribe_with_groq(
     elif language is None and settings.GROQ_WHISPER_LANGUAGE:
         form_data["language"] = settings.GROQ_WHISPER_LANGUAGE
 
-    last_exc: Optional[Exception] = None
+    last_exc: Exception | None = None
     async with httpx.AsyncClient(timeout=120.0) as client:
         for attempt in range(3):
             try:
@@ -180,21 +181,21 @@ async def transcribe_with_groq(
 
 
 def apply_recall_speaker_names(
-    segments: List[Dict[str, Any]],
-    speaker_timeline: List[Dict[str, Any]],
-    participants: List[Dict[str, Any]],
-) -> List[Dict[str, Any]]:
+    segments: list[dict[str, Any]],
+    speaker_timeline: list[dict[str, Any]],
+    participants: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
     if not segments:
         return segments
 
     named_participants = [
-        p.get("name").strip()
+        name.strip()
         for p in participants
-        if isinstance(p.get("name"), str) and p.get("name").strip()
+        if isinstance((name := p.get("name")), str) and name.strip()
     ]
     sole_participant = named_participants[0] if len(set(named_participants)) == 1 else None
 
-    intervals: List[Tuple[int, int, str]] = []
+    intervals: list[tuple[int, int, str]] = []
     for entry in speaker_timeline:
         participant = entry.get("participant") or {}
         name = participant.get("name")
@@ -211,7 +212,7 @@ def apply_recall_speaker_names(
     for seg in segments:
         seg_start = int(seg.get("startTimeMs", 0))
         seg_end = int(seg.get("endTimeMs", seg_start))
-        overlap_by_name: Dict[str, int] = {}
+        overlap_by_name: dict[str, int] = {}
         for iv_start, iv_end, name in intervals:
             overlap = min(seg_end, iv_end) - max(seg_start, iv_start)
             if overlap > 0:
@@ -229,12 +230,12 @@ async def transcribe_audio_bytes(
     audio_bytes: bytes,
     content_type: str,
     ext: str,
-    speaker_timeline: Optional[List[Dict[str, Any]]] = None,
-    participants: Optional[List[Dict[str, Any]]] = None,
-    language: Optional[str] = None,
+    speaker_timeline: list[dict[str, Any]] | None = None,
+    participants: list[dict[str, Any]] | None = None,
+    language: str | None = None,
     dg_client: Any = default_dg_client,
     has_real_groq: bool = default_has_real_groq,
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     if not dg_client and not has_real_groq:
         raise HTTPException(
             status_code=503,
@@ -248,10 +249,10 @@ async def transcribe_audio_bytes(
     )
     recording_key, recording_url = uploaded if uploaded else (None, None)
 
-    segments: List[Dict[str, Any]] = []
+    segments: list[dict[str, Any]] = []
     if dg_client:
         try:
-            dg_kwargs: Dict[str, Any] = {
+            dg_kwargs: dict[str, Any] = {
                 "request": audio_bytes,
                 "model": "nova-2",
                 "smart_format": True,

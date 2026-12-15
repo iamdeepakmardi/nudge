@@ -1,9 +1,9 @@
+from __future__ import annotations
+
 import time
-from typing import Optional, Tuple
 
 import boto3
 from botocore.exceptions import ClientError
-
 from config import capture_backend_error, settings
 
 
@@ -36,7 +36,7 @@ class S3AudioStorage:
         audio_bytes: bytes,
         content_type: str = "audio/webm",
         ext: str = "webm",
-    ) -> Optional[Tuple[str, str]]:
+    ) -> tuple[str, str] | None:
         if not audio_bytes:
             return None
         try:

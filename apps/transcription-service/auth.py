@@ -1,12 +1,12 @@
+from __future__ import annotations
+
 import base64
 import hashlib
 import hmac
 import json
 import time
-from typing import Optional
 
 import psycopg2
-
 from config import capture_backend_error, settings
 from db_sync import sanitize_pg_dsn
 
@@ -16,7 +16,7 @@ def _b64url_decode(segment: str) -> bytes:
     return base64.urlsafe_b64decode(segment + padding)
 
 
-def verify_jwt_token(token: str) -> Optional[str]:
+def verify_jwt_token(token: str) -> str | None:
     if not settings.JWT_SECRET or not token:
         return None
     parts = token.split(".")
@@ -27,7 +27,7 @@ def verify_jwt_token(token: str) -> Optional[str]:
         header = json.loads(_b64url_decode(header_b64))
         if header.get("alg") != "HS256":
             return None
-        signing_input = f"{header_b64}.{payload_b64}".encode("utf-8")
+        signing_input = f"{header_b64}.{payload_b64}".encode()
         expected_sig = base64.urlsafe_b64encode(
             hmac.new(settings.JWT_SECRET.encode("utf-8"), signing_input, hashlib.sha256).digest()
         ).rstrip(b"=").decode("ascii")

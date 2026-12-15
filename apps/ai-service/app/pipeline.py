@@ -1,14 +1,21 @@
+from __future__ import annotations
+
 import asyncio
 import logging
-from typing import Any, Dict, List, Optional
+from typing import Any
+
 from app.analyzer import compute_participants, compute_topic_matches, run_llm_analysis
 from app.events import publish_ai_complete, publish_ai_failed
-from app.repository import fetch_meeting_context, mark_meeting_failed, persist_to_postgres
+from app.repository import (
+    fetch_meeting_context,
+    mark_meeting_failed,
+    persist_to_postgres,
+)
 
 logger = logging.getLogger("ai-service")
 
 
-async def handle_meeting_failure(meeting_id: str, error: str, nc: Optional[Any] = None) -> None:
+async def handle_meeting_failure(meeting_id: str, error: str, nc: Any | None = None) -> None:
     try:
         await asyncio.to_thread(mark_meeting_failed, meeting_id)
     except Exception as exc:
@@ -19,12 +26,12 @@ async def handle_meeting_failure(meeting_id: str, error: str, nc: Optional[Any] 
 async def process_meeting(
     meeting_id: str,
     transcript: str,
-    segments: Optional[List[Dict[str, Any]]] = None,
-    nc: Optional[Any] = None,
-    output_language: Optional[str] = None,
-    template_prompt: Optional[str] = None,
-    topic_trackers: Optional[List[Dict[str, Any]]] = None,
-) -> Dict[str, Any]:
+    segments: list[dict[str, Any]] | None = None,
+    nc: Any | None = None,
+    output_language: str | None = None,
+    template_prompt: str | None = None,
+    topic_trackers: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     analysis = await asyncio.to_thread(
         run_llm_analysis,
         transcript,
@@ -47,14 +54,14 @@ async def process_meeting(
         logger.error("Failed persisting AI results to Postgres for %s: %s", meeting_id, exc)
         raise
 
-    context: Dict[str, Any] = {}
+    context: dict[str, Any] = {}
     try:
         context = await asyncio.to_thread(fetch_meeting_context, meeting_id)
     except Exception as exc:
         logger.warning("Failed fetching meeting context from Postgres: %s", exc)
 
     summary_text = "\n".join(f"• {s}" for s in analysis.summary)
-    payload: Dict[str, Any] = {
+    payload: dict[str, Any] = {
         "meetingId": meeting_id,
         "summary": summary_text,
         "decisions": analysis.decisions,

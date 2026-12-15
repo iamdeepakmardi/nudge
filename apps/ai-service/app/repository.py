@@ -1,7 +1,10 @@
+from __future__ import annotations
+
 import json
 import uuid
-from typing import Any, Dict, List, Optional
+from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
 import psycopg2
 from app.config import settings
 from app.schemas import MeetingAnalysis
@@ -17,7 +20,7 @@ def sanitize_pg_dsn(dsn: str) -> str:
     return urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(kept), parts.fragment))
 
 
-def fetch_meeting_context(meeting_id: str) -> Dict[str, Any]:
+def fetch_meeting_context(meeting_id: str) -> dict[str, Any]:
     if not settings.DATABASE_URL:
         return {}
 
@@ -58,7 +61,7 @@ def fetch_meeting_context(meeting_id: str) -> Dict[str, Any]:
                 ):
                     slack_webhook_url = webhook_url
 
-            context: Dict[str, Any] = {
+            context: dict[str, Any] = {
                 "title": title,
                 "workspaceId": workspace_id,
                 "recipientEmail": recipient_email,
@@ -73,8 +76,8 @@ def fetch_meeting_context(meeting_id: str) -> Dict[str, Any]:
 def persist_to_postgres(
     meeting_id: str,
     analysis: MeetingAnalysis,
-    participants: List[Dict[str, Any]],
-    topic_matches: Optional[List[Dict[str, Any]]] = None,
+    participants: list[dict[str, Any]],
+    topic_matches: list[dict[str, Any]] | None = None,
 ) -> None:
     if not settings.DATABASE_URL:
         return

@@ -1,11 +1,12 @@
+from __future__ import annotations
+
 import asyncio
-from contextlib import asynccontextmanager
 import hmac
 import os
 import time
+from contextlib import asynccontextmanager
 from typing import Optional
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+
 from app.analyzer import (
     answer_meeting_question,
     compute_participants,
@@ -23,6 +24,8 @@ from app.schemas import (
     TranslateRequest,
     TranslateResponse,
 )
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
 __all__ = ["app", "compute_participants", "fallback_analyze", "process_meeting"]
 
@@ -72,7 +75,7 @@ async def metrics():
     return Response(content=generate_latest(), media_type=CONTENT_TYPE_LATEST)
 
 
-def verify_service_token(x_service_token: Optional[str] = Header(default=None)) -> None:
+def verify_service_token(x_service_token: Optional[str] = Header(default=None)) -> None:  # noqa: UP045
     secret = settings.INTERNAL_SERVICE_SECRET
     if not secret:
         env_name = os.getenv("NODE_ENV", os.getenv("APP_ENV", "development")).lower()
