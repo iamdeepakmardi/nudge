@@ -27,8 +27,8 @@ class TopicTrackerIn(BaseModel):
 
 class MeetingAnalysis(BaseModel):
     summary: list[str]
-    decisions: list[str]
-    action_items: list[ActionItemOut]
+    decisions: list[str] = Field(default_factory=list)
+    action_items: list[ActionItemOut] = Field(default_factory=list)
     chapters: list[ChapterOut] = Field(default_factory=list)
     sentiment_score: float = Field(default=0.25, ge=-1.0, le=1.0)
     sentiment_label: str = "positive"
@@ -89,3 +89,12 @@ class TranslateResponse(BaseModel):
     decisions: list[str]
     action_items: list[ActionItemOut]
     segments: list[TranslateSegmentIn]
+
+
+class VerifyActionsRequest(BaseModel):
+    transcript: str
+    segments: Optional[list[dict[str, Any]]] = None  # noqa: UP045
+    action_items: list[ActionItemOut]
+    existing_action_items: list[dict[str, Any]] = Field(default_factory=list)
+    min_grounding: float = Field(default=0.25, ge=0.0, le=1.0)
+    dup_threshold: float = Field(default=0.60, ge=0.0, le=1.0)
