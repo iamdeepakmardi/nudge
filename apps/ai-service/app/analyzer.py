@@ -7,6 +7,7 @@ import time
 from typing import Any
 
 from app.config import settings
+from app.retrieval import retrieve_relevant_segments
 from app.schemas import (
     ActionItemOut,
     ChapterOut,
@@ -196,18 +197,30 @@ def run_llm_analysis(
     )
 
     chunks = chunk_text(source_text)[:MAX_CHUNKS]
-    chunk_summaries: list[str] = []
-
-    for chunk in chunks:
-        resp = _call_chat_with_retry(
-            model=settings.GROQ_MODEL,
-            messages=[
-                {"role": "system", "content": "Summarize this meeting transcript segment in 3 concise bullet points, preserving key timestamps (in ms)."},
-                {"role": "user", "content": chunk},
-            ],
-        )
-        _record_token_usage(resp, settings.GROQ_MODEL)
-        chunk_summaries.append(resp.choices[0].message.content or "")
+    if len(chunks) == 1:
+        # Single-pass extraction preserves exact speaker attribution, handoffs,
+        # and mid-meeting reversals that a map-reduce bullet summary would lose.
+        combined = chunks[0]
+    else:
+        chunk_summaries: list[str] = []
+        for chunk in chunks:
+            resp = _call_chat_with_retry(
+                model=settings.GROQ_MODEL,
+                messages=[
+                    {
+                        "role": "system",
+                        "content": (
+                            "Summarize this meeting transcript segment in 3-5 concise bullet points. "
+                            "Preserve exact speaker names, ownership handoffs, final decisions after any reversals, "
+                            "deadlines, and timestamps (in ms)."
+                        ),
+                    },
+                    {"role": "user", "content": chunk},
+                ],
+            )
+            _record_token_usage(resp, settings.GROQ_MODEL)
+            chunk_summaries.append(resp.choices[0].message.content or "")
+        combined = "\n\n".join(chunk_summaries)
 
     lang_instruction = (
         f" Write all values of summary, decisions, chapters, and action_items (task/deadline) in language '{output_language}'."
@@ -216,7 +229,6 @@ def run_llm_analysis(
     )
     template_instruction = f" Follow this meeting template focus: {template_prompt.strip()}" if template_prompt else ""
 
-    combined = "\n\n".join(chunk_summaries)
     final = _call_chat_with_retry(
         model=settings.GROQ_MODEL,
         response_format={"type": "json_object"},
@@ -224,12 +236,18 @@ def run_llm_analysis(
             {
                 "role": "system",
                 "content": (
-                    "Return valid JSON with keys: "
+                    "Return valid JSON with ALL of these exact keys: "
                     '"summary" (string[]), "decisions" (string[]), '
                     '"action_items" (array of { "owner": string, "task": string, "deadline": string }), '
                     '"chapters" (array of { "title": string, "summary": string, "startTimeMs": int, "endTimeMs": int }), '
                     '"sentiment_score" (float between -1.0 and 1.0), '
-                    '"sentiment_label" ("positive" | "neutral" | "negative" | "mixed").'
+                    '"sentiment_label" ("positive" | "neutral" | "negative" | "mixed"). '
+                    "Rules: "
+                    "(1) Always include decisions and action_items keys, using [] if none exist. "
+                    "(2) Mid-meeting reversals: only include the FINAL agreed decision/task, never superseded proposals. "
+                    "(3) Implicit ownership/handoffs: assign each action item to the speaker who actually accepted responsibility, not whoever originally raised it. "
+                    "(4) Brainstorms/no-decision calls: return [] for decisions and action_items if no firm commitments were made—never invent follow-up tasks from casual ideas or 'sleep on it'. "
+                    "(5) Stay strictly grounded in the transcript."
                     f"{template_instruction}{lang_instruction}"
                 ),
             },
@@ -247,15 +265,10 @@ def _format_ms(ms: int) -> str:
 
 
 def _fallback_qa(question: str, segments: list[dict[str, Any]]) -> QAResponse:
-    q_tokens = set(re.findall(r"[a-z0-9]{3,}", question.lower()))
-    scored = []
-    for idx, seg in enumerate(segments):
-        text = str(seg.get("text") or "")
-        s_tokens = set(re.findall(r"[a-z0-9]{3,}", text.lower()))
-        overlap = len(q_tokens & s_tokens)
-        scored.append((overlap, idx, seg))
-    scored.sort(key=lambda item: (-item[0], item[1]))
-    top = [item[2] for item in scored[:3]]
+    retrieved = retrieve_relevant_segments(
+        question, segments, top_k=3, window=0, sort_by="relevance"
+    )
+    top = [item.segment for item in retrieved]
     citations = [
         QACitation(
             speaker=str(s.get("speaker") or "Speaker"),
@@ -271,7 +284,13 @@ def _fallback_qa(question: str, segments: list[dict[str, Any]]) -> QAResponse:
     )
 
 
-def answer_meeting_question(question: str, segments: list[dict[str, Any]]) -> QAResponse:
+def answer_meeting_question(
+    question: str,
+    segments: list[dict[str, Any]],
+    *,
+    top_k: int = 10,
+    window: int = 1,
+) -> QAResponse:
     if not segments:
         return QAResponse(
             answer="No transcript segments are available for this meeting yet.",
@@ -281,9 +300,13 @@ def answer_meeting_question(question: str, segments: list[dict[str, Any]]) -> QA
     if not client:
         return _fallback_qa(question, segments)
 
+    retrieved = retrieve_relevant_segments(
+        question, segments, top_k=top_k, window=window
+    )
     context_lines = [
-        f"[{idx}] [{_format_ms(int(s.get('startTimeMs') or 0))}] {s.get('speaker') or 'Speaker'}: {s.get('text') or ''}"
-        for idx, s in enumerate(segments)
+        f"[{r.orig_index}] [{_format_ms(int(r.segment.get('startTimeMs') or 0))}] "
+        f"{r.segment.get('speaker') or 'Speaker'}: {r.segment.get('text') or ''}"
+        for r in retrieved
     ]
     resp = _call_chat_with_retry(
         model=settings.GROQ_MODEL,
@@ -321,11 +344,11 @@ def answer_meeting_question(question: str, segments: list[dict[str, Any]]) -> QA
     if not citations:
         citations = [
             QACitation(
-                speaker=str(s.get("speaker") or "Speaker"),
-                text=str(s.get("text") or ""),
-                startTimeMs=int(s.get("startTimeMs") or 0),
+                speaker=str(r.segment.get("speaker") or "Speaker"),
+                text=str(r.segment.get("text") or ""),
+                startTimeMs=int(r.segment.get("startTimeMs") or 0),
             )
-            for s in segments[:2]
+            for r in retrieved[:2]
         ]
     return QAResponse(answer=answer, citations=citations[:5])
 
