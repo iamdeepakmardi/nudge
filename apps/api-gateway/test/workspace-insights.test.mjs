@@ -67,12 +67,32 @@ test("getWorkspaceAnalytics aggregates meetings, action items, and speaker talk 
   const origActionItemFindMany = prisma.actionItem.findMany;
   const origQueryRaw = prisma.$queryRaw;
 
+  const now = Date.now();
+  let capturedSelect = null;
   prisma.workspace.findFirst = async () => ({ id: "ws-1", ownerId: "user-1", members: [] });
-  prisma.meeting.findMany = async () => [
-    { status: "completed", durationSec: 1800, createdAt: new Date() },
-    { status: "completed", durationSec: 600, createdAt: new Date(Date.now() - 20 * 86400_000) },
-    { status: "scheduled", durationSec: null, createdAt: new Date() },
-  ];
+  prisma.meeting.findMany = async (args) => {
+    capturedSelect = args?.select ?? null;
+    return [
+      {
+        status: "completed",
+        startedAt: new Date(now - 1800_000),
+        endedAt: new Date(now),
+        createdAt: new Date(now),
+      },
+      {
+        status: "completed",
+        startedAt: new Date(now - 20 * 86400_000 - 600_000),
+        endedAt: new Date(now - 20 * 86400_000),
+        createdAt: new Date(now - 20 * 86400_000),
+      },
+      {
+        status: "scheduled",
+        startedAt: null,
+        endedAt: null,
+        createdAt: new Date(now),
+      },
+    ];
+  };
   prisma.actionItem.findMany = async () => [
     { done: true },
     { done: true },
@@ -85,6 +105,9 @@ test("getWorkspaceAnalytics aggregates meetings, action items, and speaker talk 
 
   try {
     const { analytics } = await getWorkspaceAnalytics("user-1", "ws-1");
+    assert.equal(capturedSelect?.durationSec, undefined);
+    assert.equal(capturedSelect?.startedAt, true);
+    assert.equal(capturedSelect?.endedAt, true);
     assert.equal(analytics.totalMeetings, 3);
     assert.equal(analytics.completedMeetings, 2);
     assert.equal(analytics.totalDurationSec, 2400);

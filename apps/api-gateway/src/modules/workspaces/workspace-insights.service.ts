@@ -56,7 +56,7 @@ export async function getWorkspaceAnalytics(userId: string, workspaceId: string)
   const [meetings, actionItems, speakerRows] = await Promise.all([
     prisma.meeting.findMany({
       where: { workspaceId: access.workspaceId },
-      select: { status: true, durationSec: true, createdAt: true },
+      select: { status: true, startedAt: true, endedAt: true, createdAt: true },
     }),
     prisma.actionItem.findMany({
       where: { meeting: { workspaceId: access.workspaceId } },
@@ -85,7 +85,9 @@ export async function getWorkspaceAnalytics(userId: string, workspaceId: string)
   for (const m of meetings) {
     meetingsByStatus[m.status] = (meetingsByStatus[m.status] ?? 0) + 1;
     if (m.status === "completed") completedMeetings += 1;
-    if (m.durationSec && m.durationSec > 0) totalDurationSec += m.durationSec;
+    if (m.startedAt && m.endedAt && m.endedAt.getTime() > m.startedAt.getTime()) {
+      totalDurationSec += Math.round((m.endedAt.getTime() - m.startedAt.getTime()) / 1000);
+    }
     if (m.createdAt >= sevenDaysAgo) meetingsLast7Days += 1;
   }
 
