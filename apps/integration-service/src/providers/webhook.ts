@@ -1,9 +1,10 @@
 import crypto from "node:crypto";
 import type { AiCompletePayload } from "../types.js";
+import { isSafeWebhookUrl } from "./url-guard.js";
 
 export async function pushToWebhook(payload: AiCompletePayload): Promise<boolean> {
   const webhookUrl = payload.webhookUrl;
-  if (!webhookUrl) return false;
+  if (!webhookUrl || !isSafeWebhookUrl(webhookUrl)) return false;
 
   const eventPayload = JSON.stringify({
     event: "meeting.ai_complete",
@@ -34,6 +35,7 @@ export async function pushToWebhook(payload: AiCompletePayload): Promise<boolean
     method: "POST",
     headers,
     body: eventPayload,
+    redirect: "error",
     signal: AbortSignal.timeout(10_000),
   });
 

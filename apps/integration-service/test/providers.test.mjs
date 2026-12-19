@@ -163,6 +163,38 @@ test("pushToWebhook signs payload with HMAC-SHA256 when webhookSecret is provide
   }
 });
 
+test("pushToWebhook rejects localhost, private IP, and non-HTTPS URLs", async () => {
+  const originalFetch = globalThis.fetch;
+  let called = false;
+  globalThis.fetch = async () => {
+    called = true;
+    return new Response("ok", { status: 200 });
+  };
+  try {
+    assert.equal(
+      await pushToWebhook({
+        meetingId: "m-ssrf-1",
+        title: "Test",
+        summary: "Test",
+        webhookUrl: "http://hooks.example.com/hook",
+      }),
+      false
+    );
+    assert.equal(
+      await pushToWebhook({
+        meetingId: "m-ssrf-2",
+        title: "Test",
+        summary: "Test",
+        webhookUrl: "https://127.0.0.1/hook",
+      }),
+      false
+    );
+    assert.equal(called, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test("handleAiComplete dispatches enabled new providers", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({ ok: true }), { status: 200 });
