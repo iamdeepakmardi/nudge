@@ -98,3 +98,48 @@ test("mapRecallWebhookStatus returns undefined on unknown event codes instead of
   });
   assert.equal(status, undefined);
 });
+
+test("BotOrchestrator.join preserves processing status instead of regressing to scheduled", async () => {
+  let savedUpdate = null;
+  const repo = {
+    getMeetingBotState: async () => ({
+      id: "m-proc",
+      botId: null,
+      botStatus: "idle",
+      status: "processing",
+      meetingUrl: "https://meet.google.com/abc-defg-hij",
+      recordingUrl: null,
+    }),
+    updateMeetingBotState: async (_meetingId, data) => {
+      savedUpdate = data;
+    },
+  };
+  const provider = {
+    joinMeeting: async () => ({
+      botId: "bot-99",
+      meetingId: "m-proc",
+      status: "joining",
+      joinedAt: new Date().toISOString(),
+    }),
+    leaveMeeting: async () => ({}),
+    getStatus: async () => ({
+      botId: "bot-99",
+      meetingId: "m-proc",
+      status: "completed",
+    }),
+  };
+
+  const orchestrator = new BotOrchestrator(
+    provider,
+    repo,
+    { info: () => {}, warn: () => {} },
+    () => null
+  );
+  await orchestrator.join({
+    meetingId: "m-proc",
+    meetingUrl: "https://meet.google.com/abc-defg-hij",
+  });
+  orchestrator.clearAllTimers?.();
+  assert.equal(savedUpdate?.status, "processing");
+  assert.equal(savedUpdate?.botId, "bot-99");
+});

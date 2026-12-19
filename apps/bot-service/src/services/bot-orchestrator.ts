@@ -90,7 +90,7 @@ export class BotOrchestrator {
           ...(speakerTimelineUrl ? { speakerTimelineUrl } : {}),
           ...(participantsUrl ? { participantsUrl } : {}),
         }),
-        signal: AbortSignal.timeout(15_000),
+        signal: AbortSignal.timeout(180_000),
       });
       if (!resp.ok) {
         const errText = await resp.text().catch(() => "");
@@ -134,10 +134,20 @@ export class BotOrchestrator {
       ...(input.consentMessage ? { consentMessage: input.consentMessage } : {}),
     });
 
+    const existing = await this.repo.getMeetingBotState(input.meetingId);
+    const nextStatus =
+      session.status === "recording"
+        ? "recording"
+        : existing?.status === "processing" ||
+            existing?.status === "completed" ||
+            existing?.status === "failed"
+          ? existing.status
+          : "scheduled";
+
     await this.repo.updateMeetingBotState(input.meetingId, {
       botId: session.botId,
       botStatus: session.status,
-      status: session.status === "recording" ? "recording" : "scheduled",
+      status: nextStatus,
     });
 
     this.publishStatus({

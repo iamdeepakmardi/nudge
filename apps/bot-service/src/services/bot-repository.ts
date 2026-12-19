@@ -15,6 +15,7 @@ export interface BotRepository {
     id: string;
     botId: string | null;
     botStatus: BotStatus;
+    status?: "scheduled" | "recording" | "processing" | "completed" | "failed";
     meetingUrl: string;
     recordingUrl: string | null;
   } | null>;
@@ -47,7 +48,14 @@ export class PrismaBotRepository implements BotRepository {
   async getMeetingBotState(meetingId: string) {
     return prisma.meeting.findUnique({
       where: { id: meetingId },
-      select: { id: true, botId: true, botStatus: true, meetingUrl: true, recordingUrl: true },
+      select: {
+        id: true,
+        botId: true,
+        botStatus: true,
+        status: true,
+        meetingUrl: true,
+        recordingUrl: true,
+      },
     });
   }
 
