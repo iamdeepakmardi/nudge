@@ -138,6 +138,8 @@ async def handle_ws_transcribe_live(websocket: WebSocket, meeting_id: str) -> No
                         reader_task.cancel()
         except Exception as exc:
             capture_backend_error("deepgram_ws", exc, meetingId=meeting_id)
+            if not final_segments:
+                used_deepgram_ws = False
 
     if not used_deepgram_ws and has_real_groq:
         try:
