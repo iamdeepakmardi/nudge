@@ -388,10 +388,27 @@ def translate_meeting_content(
             )
         )
 
+    raw_action_items = data.get("action_items")
+    safe_action_items: list[ActionItemOut] = []
+    source_items = raw_action_items if isinstance(raw_action_items, list) else action_items
+    for item in source_items:
+        if not isinstance(item, dict):
+            continue
+        task = str(item.get("task") or "").strip()
+        if not task:
+            continue
+        safe_action_items.append(
+            ActionItemOut(
+                owner=str(item.get("owner") or "Unassigned"),
+                task=task,
+                deadline=str(item.get("deadline") or "TBD"),
+            )
+        )
+
     return TranslateResponse(
         target_language=target_language,
         summary=[str(x) for x in (data.get("summary") or summary)],
         decisions=[str(x) for x in (data.get("decisions") or decisions)],
-        action_items=[ActionItemOut(**item) for item in (data.get("action_items") or action_items)],
+        action_items=safe_action_items,
         segments=translated_segs,
     )

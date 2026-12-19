@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import logging
 import os
 import time
 from contextlib import asynccontextmanager
@@ -27,6 +28,7 @@ from app.schemas import (
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
 
+logger = logging.getLogger("ai-service")
 __all__ = ["app", "compute_participants", "fallback_analyze", "process_meeting"]
 
 HTTP_REQUEST_DURATION = Histogram(
@@ -102,8 +104,10 @@ async def analyze_meeting(req: AnalyzeRequest):
         ERRORS_TOTAL.labels(service="ai-service", type=type(exc).__name__).inc()
         try:
             await handle_meeting_failure(req.meeting_id, str(exc))
-        except Exception:
-            pass
+        except Exception as failure_exc:
+            logger.warning(
+                "Failed marking meeting %s as failed: %s", req.meeting_id, failure_exc
+            )
         raise HTTPException(status_code=500, detail="AI analysis failed") from exc
 
 
