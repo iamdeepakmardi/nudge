@@ -120,15 +120,19 @@ function SettingsContent() {
         .exchange({ code, codeVerifier, state })
         .then((data) => {
           if (data?.connected) {
+            const label =
+              data.provider === "microsoft"
+                ? "Microsoft Outlook Calendar"
+                : "Google Calendar";
             void queryClient.invalidateQueries({ queryKey: queryKeys.calendar.status });
-            setStatusMsg({ type: "success", text: "Google Calendar connected." });
+            setStatusMsg({ type: "success", text: `${label} connected.` });
             setActiveTab("integrations");
           }
         })
         .catch((err) => {
           setStatusMsg({
             type: "error",
-            text: err instanceof ApiError ? err.message : "Failed to connect Google Calendar.",
+            text: err instanceof ApiError ? err.message : "Failed to connect calendar.",
           });
         })
         .finally(() => {

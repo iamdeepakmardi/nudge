@@ -49,8 +49,8 @@ export function SeriesScheduleModal({
   const isEditing = Boolean(series);
   const browserTz =
     typeof Intl !== "undefined"
-      ? Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata"
-      : "Asia/Kolkata";
+      ? Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC"
+      : "UTC";
 
   const [title, setTitle] = useState(series?.title ?? defaultTitle);
   const [meetingUrl, setMeetingUrl] = useState(series?.meetingUrl ?? defaultMeetingUrl);

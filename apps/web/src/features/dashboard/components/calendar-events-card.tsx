@@ -31,7 +31,7 @@ export function CalendarEventsCard({ events, onScheduleBot }: CalendarEventsCard
         <span className="h-7 w-7 rounded-lg bg-orange-50 border border-orange-200 flex items-center justify-center">
           <Calendar className="h-3.5 w-3.5 text-orange-600" />
         </span>
-        <span>Upcoming Google Calendar Meetings</span>
+        <span>Upcoming Calendar Meetings</span>
       </div>
       <div className="space-y-2">
         {events.slice(0, 5).map((ev) => (

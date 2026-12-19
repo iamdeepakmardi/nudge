@@ -38,7 +38,7 @@ export const calendarApi = {
     codeVerifier?: string;
     state?: string;
     provider?: CalendarProvider;
-  }) => api.post<{ connected?: boolean }>("/api/calendar/exchange", payload),
+  }) => api.post<{ connected?: boolean; provider?: CalendarProvider }>("/api/calendar/exchange", payload),
 
   disconnect: (provider?: CalendarProvider) =>
     api.delete<void>(

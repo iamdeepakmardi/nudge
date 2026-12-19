@@ -62,14 +62,22 @@ export function WorkspaceTrackersAndTemplates({
   }
 
   async function handleToggleTracker(trackerId: string, enabled: boolean) {
-    await workspacesApi.updateTracker(workspaceId, trackerId, { enabled: !enabled });
-    await qc.invalidateQueries({ queryKey: ["workspace-trackers", workspaceId] });
+    try {
+      await workspacesApi.updateTracker(workspaceId, trackerId, { enabled: !enabled });
+      await qc.invalidateQueries({ queryKey: ["workspace-trackers", workspaceId] });
+    } catch {
+      onStatus("Failed to update topic tracker.");
+    }
   }
 
   async function handleDeleteTracker(trackerId: string) {
-    await workspacesApi.deleteTracker(workspaceId, trackerId);
-    await qc.invalidateQueries({ queryKey: ["workspace-trackers", workspaceId] });
-    onStatus("Topic tracker deleted.");
+    try {
+      await workspacesApi.deleteTracker(workspaceId, trackerId);
+      await qc.invalidateQueries({ queryKey: ["workspace-trackers", workspaceId] });
+      onStatus("Topic tracker deleted.");
+    } catch {
+      onStatus("Failed to delete topic tracker.");
+    }
   }
 
   async function handleAddTemplate(e: React.FormEvent) {
@@ -93,9 +101,13 @@ export function WorkspaceTrackersAndTemplates({
   }
 
   async function handleDeleteTemplate(templateId: string) {
-    await workspacesApi.deleteTemplate(workspaceId, templateId);
-    await qc.invalidateQueries({ queryKey: ["workspace-templates", workspaceId] });
-    onStatus("Summary template deleted.");
+    try {
+      await workspacesApi.deleteTemplate(workspaceId, templateId);
+      await qc.invalidateQueries({ queryKey: ["workspace-templates", workspaceId] });
+      onStatus("Summary template deleted.");
+    } catch {
+      onStatus("Failed to delete summary template.");
+    }
   }
 
   const trackers = trackersQuery.data?.trackers ?? [];
