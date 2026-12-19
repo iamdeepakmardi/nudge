@@ -98,6 +98,24 @@ export async function seedWorkspaceDemoMeetings(workspaceId: string): Promise<vo
       isFinal: true,
     }));
 
+    // Persist segments directly to Postgres so transcript, Q&A, speaker stats,
+    // and full-text search work even if transcription-service/Mongo is unavailable.
+    await prisma.transcriptSegment
+      .createMany({
+        data: segments.map((s) => ({
+          id: s.id,
+          meetingId: created.id,
+          speaker: s.speaker,
+          text: s.text,
+          startTimeMs: s.startTimeMs,
+          endTimeMs: s.endTimeMs,
+          confidence: s.confidence,
+          isFinal: s.isFinal,
+        })),
+        skipDuplicates: true,
+      })
+      .catch(() => {});
+
     fetch(`${env.TRANSCRIPTION_SERVICE_URL}/transcripts/${created.id}`, {
       method: "POST",
       headers: {
