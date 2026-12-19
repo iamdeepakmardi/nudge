@@ -10,6 +10,9 @@ import type {
 async function sendResendEmail(to: string, subject: string, text: string): Promise<boolean> {
   const apiKey = process.env.RESEND_API_KEY ?? env.RESEND_API_KEY;
   if (!apiKey || !to) {
+    if (!apiKey) {
+      console.warn("[notification-service] RESEND_API_KEY unset; skipping email:", subject);
+    }
     return false;
   }
 
