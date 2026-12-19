@@ -46,12 +46,12 @@ flowchart TD
     WEB -->|REST + SSE| GW
     WEB <-->|WebSocket| STREAM
     GW --> BOT & TRANSCRIBE & AI & NOTIF & BILLING & INTEGRATION
-    BOT -->|meeting.started| NATS
-    NATS --> TRANSCRIBE & NOTIF
-    TRANSCRIBE -->|transcript.chunk| NATS
+    GW -->|meeting.started| NATS
+    NATS --> BOT
+    TRANSCRIBE -->|transcript.chunk & transcript.complete| NATS
     NATS --> AI & STREAM
-    AI -->|ai.complete| NATS
-    NATS --> NOTIF & INTEGRATION
+    AI -->|ai.complete / ai.failed| NATS
+    NATS --> NOTIF & INTEGRATION & STREAM
     AI --> BULL
     BULL --> REDIS
     BOT & AI --> S3
@@ -102,6 +102,7 @@ pnpm install
 ```bash
 cp .env.example .env
 ```
+Populate `DATABASE_URL` and `DIRECT_URL` (external PostgreSQL / Supabase) plus your provider keys (`DEEPGRAM_API_KEY`, `GROQ_API_KEY`, `RECALL_API_KEY`) before starting the stack.
 
 ### 4. Run Services with Docker
 ```bash
