@@ -47,17 +47,23 @@ export function useLiveAudioCapture(
     const ws = wsRef.current;
     wsRef.current = null;
     if (ws) {
-      ws.onmessage = null;
       ws.onerror = null;
-      ws.onclose = null;
       if (ws.readyState === WebSocket.OPEN) {
         ws.send("STOP");
-        setTimeout(() => {
+        const closeTimer = setTimeout(() => {
+          ws.onmessage = null;
+          ws.onclose = null;
           if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
             ws.close();
           }
-        }, 250);
+        }, 3500);
+        ws.onclose = () => {
+          clearTimeout(closeTimer);
+          ws.onmessage = null;
+        };
       } else if (ws.readyState === WebSocket.CONNECTING) {
+        ws.onmessage = null;
+        ws.onclose = null;
         ws.close();
       }
     }

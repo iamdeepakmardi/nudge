@@ -222,6 +222,13 @@ function ActionItemsContent() {
               <Skeleton key={i} className="h-14 rounded-xl" />
             ))}
           </div>
+        ) : itemsQuery.isError || analyticsQuery.isError ? (
+          <div
+            role="alert"
+            className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl px-4 py-4 text-center"
+          >
+            Failed to load workspace action items or analytics. Please try refreshing the page.
+          </div>
         ) : items.length === 0 ? (
           <p className="text-sm text-stone-500 py-6 text-center">
             No {statusFilter === "all" ? "" : `${statusFilter} `}action items found.

@@ -31,8 +31,8 @@ function MeetingDetailContent() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
   const { workspaces } = useWorkspace();
-  const meetingQuery = useMeetingDetail(id ?? "");
-  const meetingWorkspaceId = meetingQuery.data?.meeting?.workspaceId;
+  const detailQuery = useMeetingDetail(id ?? "");
+  const meetingWorkspaceId = detailQuery.data?.meeting?.workspaceId;
   const templatesQuery = useQuery({
     queryKey: ["workspace-templates", meetingWorkspaceId],
     queryFn: () => workspacesApi.listTemplates(meetingWorkspaceId!),
@@ -62,7 +62,6 @@ function MeetingDetailContent() {
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  const detailQuery = useMeetingDetail(id);
   const transcriptQuery = useMeetingTranscript(id);
 
   const meeting = detailQuery.data?.meeting ?? null;
@@ -95,26 +94,6 @@ function MeetingDetailContent() {
       .catch(() => {
         if (active) setAudioState({ key: audioKey, url: null, error: true });
       });
-    async function handleTranslate(targetLanguage: string) {
-    if (!id || !targetLanguage) {
-      setTranslatedSummary(null);
-      return;
-    }
-    setTranslating(true);
-    setError(null);
-    try {
-      const res = await meetingsApi.translate(id, targetLanguage);
-      setTranslatedSummary({
-        language: res.target_language,
-        summary: res.summary.map((line) => `• ${line}`).join("\n"),
-      });
-    } catch {
-      setError("Failed to translate meeting notes.");
-    } finally {
-      setTranslating(false);
-    }
-  }
-
   return () => {
       active = false;
       if (objUrl) URL.revokeObjectURL(objUrl);
@@ -204,26 +183,6 @@ function MeetingDetailContent() {
     }
 
     connectWs();
-    async function handleTranslate(targetLanguage: string) {
-    if (!id || !targetLanguage) {
-      setTranslatedSummary(null);
-      return;
-    }
-    setTranslating(true);
-    setError(null);
-    try {
-      const res = await meetingsApi.translate(id, targetLanguage);
-      setTranslatedSummary({
-        language: res.target_language,
-        summary: res.summary.map((line) => `• ${line}`).join("\n"),
-      });
-    } catch {
-      setError("Failed to translate meeting notes.");
-    } finally {
-      setTranslating(false);
-    }
-  }
-
   return () => {
       closed = true;
       if (timer) clearTimeout(timer);
@@ -478,6 +437,13 @@ function MeetingDetailContent() {
               <Skeleton className="h-3 w-40" />
               <Skeleton className="h-10 w-full" />
             </div>
+          ) : audioError ? (
+            <div
+              role="alert"
+              className="border border-amber-200 bg-amber-50 text-amber-800 text-xs rounded-xl px-4 py-3"
+            >
+              Unable to load the meeting recording audio right now.
+            </div>
           ) : audioObjectUrl ? (
             <div className="border border-stone-200 bg-white rounded-2xl p-4 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
@@ -553,11 +519,16 @@ function MeetingDetailContent() {
                         <button
                           type="button"
                           disabled={analyzeMutation.isPending}
-                          onClick={() =>
-                            void analyzeMutation.mutateAsync(
-                              selectedTemplate || meeting.templateKey || "general"
-                            )
-                          }
+                          onClick={async () => {
+                            setError(null);
+                            try {
+                              await analyzeMutation.mutateAsync(
+                                selectedTemplate || meeting.templateKey || "general"
+                              );
+                            } catch {
+                              setError("Failed to re-analyze meeting.");
+                            }
+                          }}
                           className="text-xs font-medium px-2.5 py-1 rounded-lg bg-orange-50 hover:bg-orange-100 text-orange-700 border border-orange-200 transition-colors cursor-pointer disabled:opacity-50"
                         >
                           {analyzeMutation.isPending ? "Analyzing..." : "Re-analyze"}
