@@ -24,6 +24,12 @@ from app.schemas import (
     QAResponse,
     TranslateRequest,
     TranslateResponse,
+    VerifyActionsRequest,
+)
+from app.verifier import (
+    ExistingActionItem,
+    VerificationResult,
+    verify_and_deduplicate_actions,
 )
 from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
@@ -135,3 +141,25 @@ async def translate_meeting(req: TranslateRequest):
     except Exception as exc:
         ERRORS_TOTAL.labels(service="ai-service", type=type(exc).__name__).inc()
         raise HTTPException(status_code=500, detail="Meeting translation failed") from exc
+
+
+@app.post("/verify-actions", response_model=VerificationResult, dependencies=[Depends(verify_service_token)])
+async def verify_actions(req: VerifyActionsRequest):
+    try:
+        existing = [
+            ExistingActionItem(**item)
+            for item in req.existing_action_items
+            if isinstance(item, dict) and item.get("task")
+        ]
+        return await asyncio.to_thread(
+            verify_and_deduplicate_actions,
+            req.action_items,
+            req.transcript,
+            req.segments,
+            existing,
+            min_grounding=req.min_grounding,
+            dup_threshold=req.dup_threshold,
+        )
+    except Exception as exc:
+        ERRORS_TOTAL.labels(service="ai-service", type=type(exc).__name__).inc()
+        raise HTTPException(status_code=500, detail="Action verification failed") from exc
