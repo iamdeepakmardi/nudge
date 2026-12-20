@@ -1,0 +1,64 @@
+[
+  {
+    "id": "eval-pivot-01",
+    "title": "Pricing Page Launch — Mid-Meeting Reversal",
+    "segments": [
+      {"id": "s1", "speaker": "Maya Chen", "text": "Alright, quick sync on the new pricing page. Are we still good to launch the annual-only toggle tomorrow?", "startTimeMs": 0, "endTimeMs": 5800},
+      {"id": "s2", "speaker": "Alex Rivera", "text": "Yeah, engineering is green. Let's ship annual-only tomorrow at 10 AM and hide the monthly plan.", "startTimeMs": 6100, "endTimeMs": 11500},
+      {"id": "s3", "speaker": "Priya Nair", "text": "Wait—hold on. Did anyone check with Sarah in Sales? She has three mid-market trials closing this week expecting monthly billing.", "startTimeMs": 11900, "endTimeMs": 18400},
+      {"id": "s4", "speaker": "Maya Chen", "text": "Oh, good catch. If we hide monthly tomorrow, we'll blow up her pipeline.", "startTimeMs": 18800, "endTimeMs": 23100},
+      {"id": "s5", "speaker": "Alex Rivera", "text": "Okay, scratch that then. Let's keep both monthly and annual visible tomorrow, and just default the toggle to annual.", "startTimeMs": 23500, "endTimeMs": 30200},
+      {"id": "s6", "speaker": "Maya Chen", "text": "Agreed. Alex, can you flip the feature flag config before EOD?", "startTimeMs": 30600, "endTimeMs": 34500},
+      {"id": "s7", "speaker": "Alex Rivera", "text": "Yep, on it.", "startTimeMs": 34800, "endTimeMs": 36200}
+    ],
+    "expected_decisions": [
+      "Keep both monthly and annual plans visible on launch, defaulting the toggle to annual"
+    ],
+    "expected_action_items": [
+      {"owner": "Alex Rivera", "task": "Update the feature flag config to keep both plans visible and default to annual", "deadline": "EOD"}
+    ],
+    "expected_qa": {
+      "question": "Are we hiding the monthly plan tomorrow?",
+      "expected_keywords": ["no", "both", "visible", "annual", "default", "sales"],
+      "expected_speaker": "Alex Rivera"
+    }
+  },
+  {
+    "id": "eval-implicit-02",
+    "title": "SOC 2 Audit Prep — Implicit Ownership & Handoff",
+    "segments": [
+      {"id": "s1", "speaker": "Devon Brooks", "text": "Auditors need the access-control logs exported from AWS by Thursday morning.", "startTimeMs": 0, "endTimeMs": 5200},
+      {"id": "s2", "speaker": "Elena Gomez", "text": "I can pull those—actually wait, I'm OOO tomorrow and Wednesday. Marcus, you have prod IAM access, right?", "startTimeMs": 5500, "endTimeMs": 12400},
+      {"id": "s3", "speaker": "Marcus Bell", "text": "Yeah, I got it. I'll export them tomorrow afternoon and drop them in the Vanta folder.", "startTimeMs": 12800, "endTimeMs": 18100},
+      {"id": "s4", "speaker": "Devon Brooks", "text": "Awesome. And Elena, before you head out today, could you just ping the auditor to confirm the format?", "startTimeMs": 18500, "endTimeMs": 24200},
+      {"id": "s5", "speaker": "Elena Gomez", "text": "Sure, I'll send that email in ten minutes.", "startTimeMs": 24600, "endTimeMs": 27400}
+    ],
+    "expected_decisions": [],
+    "expected_action_items": [
+      {"owner": "Marcus Bell", "task": "Export AWS access-control logs and upload them to the Vanta folder", "deadline": "Tomorrow afternoon"},
+      {"owner": "Elena Gomez", "task": "Email the auditor to confirm the required log format", "deadline": "Today"}
+    ],
+    "expected_qa": {
+      "question": "Who is exporting the AWS access-control logs and why?",
+      "expected_keywords": ["marcus", "elena", "ooo", "vanta"],
+      "expected_speaker": "Marcus Bell"
+    }
+  },
+  {
+    "id": "eval-negative-03",
+    "title": "Q4 Growth Ideas — Brainstorm (Zero Decisions)",
+    "segments": [
+      {"id": "s1", "speaker": "Hannah Kim", "text": "Hey everyone, hope you had a good weekend! Did anyone watch the game last night?", "startTimeMs": 0, "endTimeMs": 4500},
+      {"id": "s2", "speaker": "Carlos Mendez", "text": "Haha yeah, wild ending. Alright, let's just spitball some Q4 growth ideas—no decisions today.", "startTimeMs": 4900, "endTimeMs": 10200},
+      {"id": "s3", "speaker": "Hannah Kim", "text": "Maybe a referral program could work, or we could test short YouTube demos.", "startTimeMs": 10600, "endTimeMs": 15400},
+      {"id": "s4", "speaker": "Carlos Mendez", "text": "Interesting thoughts. Let's sleep on those and revisit when everyone is back next week.", "startTimeMs": 15800, "endTimeMs": 21000}
+    ],
+    "expected_decisions": [],
+    "expected_action_items": [],
+    "expected_qa": {
+      "question": "What growth ideas were brainstormed and were any decisions finalized?",
+      "expected_keywords": ["referral", "youtube", "no decisions"],
+      "expected_speaker": "Carlos Mendez"
+    }
+  }
+]
