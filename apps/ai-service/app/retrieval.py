@@ -1,10 +1,15 @@
 from __future__ import annotations
 
+import logging
 import math
 import re
 from collections import Counter
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Any, Callable, Protocol
+
+from app.config import settings
+
+logger = logging.getLogger(__name__)
 
 _STOPWORDS = frozenset(
     {
@@ -123,6 +128,79 @@ def _rrf_fuse(rankings: list[list[int]], k: int = 60) -> dict[int, float]:
     return fused
 
 
+def rerank_segments(
+    query: str,
+    items: list[RetrievedSegment],
+) -> list[RetrievedSegment]:
+    """Lightweight lexical + token-coverage reranker for retrieved segments."""
+    if len(items) <= 1:
+        return list(items)
+
+    q_clean = re.sub(r"\s+", " ", query.lower()).strip()
+    q_tokens = set(tokenize(query))
+
+    def _score(item: RetrievedSegment) -> tuple[float, float, int]:
+        text = f"{item.segment.get('speaker') or ''} {item.segment.get('text') or ''}".strip()
+        text_low = re.sub(r"\s+", " ", text.lower()).strip()
+        doc_tokens = set(tokenize(text))
+        coverage = (len(q_tokens & doc_tokens) / len(q_tokens)) if q_tokens else 0.0
+        phrase_bonus = 0.25 if (q_clean and len(q_clean) >= 4 and q_clean in text_low) else 0.0
+        base = item.rrf_score * 10.0 + item.dense_sim * 0.5 + item.char_sim * 0.3
+        combined = base + coverage * 0.6 + phrase_bonus
+        return (-combined, -item.rrf_score, item.orig_index)
+
+    return sorted(items, key=_score)
+
+
+def _lookup_pgvector_scores(
+    meeting_id: str,
+    query: str,
+    embedder: Embedder | None,
+    num_segments: int,
+    top_k: int,
+) -> dict[int, float]:
+    if not meeting_id or not getattr(settings, "USE_PGVECTOR", True) or not settings.DATABASE_URL:
+        return {}
+    if embedder is None:
+        return {}
+
+    try:
+        if hasattr(embedder, "embed_query"):
+            q_vec = embedder.embed_query(query)  # type: ignore[attr-defined]
+        else:
+            vecs = embedder.embed_texts([query])
+            q_vec = vecs[0] if vecs else []
+        if not q_vec:
+            return {}
+        from app.repository import search_meeting_embeddings_pgvector
+
+        rows = search_meeting_embeddings_pgvector(
+            meeting_id=meeting_id,
+            query_embedding=q_vec,
+            top_k=max(top_k * 2, 10),
+        )
+    except Exception as exc:
+        logger.warning("Skipping pgvector lookup for meeting %s: %s", meeting_id, exc)
+        return {}
+
+    scores: dict[int, float] = {}
+    for row in rows:
+        score = float(row.get("score") or 0.0)
+        if score <= 0.0:
+            continue
+        meta = row.get("metadata") or {}
+        orig_indices = meta.get("orig_indices") if isinstance(meta, dict) else None
+        if isinstance(orig_indices, list) and orig_indices:
+            for idx in orig_indices:
+                if isinstance(idx, int) and 0 <= idx < num_segments:
+                    scores[idx] = max(scores.get(idx, 0.0), score)
+        else:
+            cidx = row.get("chunkIndex")
+            if isinstance(cidx, int) and 0 <= cidx < num_segments:
+                scores[cidx] = max(scores.get(cidx, 0.0), score)
+    return scores
+
+
 def retrieve_relevant_segments(
     query: str,
     segments: list[dict[str, Any]],
@@ -131,8 +209,11 @@ def retrieve_relevant_segments(
     window: int = 1,
     embedder: Embedder | None = None,
     sort_by: str = "chronological",
+    pgvector_scores: dict[int, float] | None = None,
+    meeting_id: str | None = None,
+    reranker: Callable[[str, list[RetrievedSegment]], list[RetrievedSegment]] | None = None,
 ) -> list[RetrievedSegment]:
-    """Hybrid RAG retrieval combining BM25, char n-gram cosine similarity, optional dense vectors, and RRF."""
+    """Hybrid RAG retrieval combining BM25, char n-gram cosine similarity, dense vectors, pgvector, RRF, and optional reranking."""
     if not segments:
         return []
 
@@ -154,13 +235,31 @@ def retrieve_relevant_segments(
 
     dense_sims = [0.0] * len(segments)
     if embedder is not None:
-        vectors = embedder.embed_texts([query, *doc_texts])
-        if len(vectors) == len(segments) + 1:
-            q_vec = vectors[0]
-            dense_sims = [_cosine_dense(q_vec, v) for v in vectors[1:]]
-            rankings.append(
-                [i for i in sorted(range(len(segments)), key=lambda i: (-dense_sims[i], i)) if dense_sims[i] > 0]
-            )
+        try:
+            vectors = embedder.embed_texts([query, *doc_texts])
+            if len(vectors) == len(segments) + 1:
+                q_vec = vectors[0]
+                dense_sims = [_cosine_dense(q_vec, v) for v in vectors[1:]]
+                rankings.append(
+                    [i for i in sorted(range(len(segments)), key=lambda i: (-dense_sims[i], i)) if dense_sims[i] > 0]
+                )
+        except Exception as exc:
+            logger.warning("Dense embedding retrieval failed, falling back to lexical signals: %s", exc)
+
+    resolved_pgvec = pgvector_scores
+    if resolved_pgvec is None and meeting_id:
+        resolved_pgvec = _lookup_pgvector_scores(meeting_id, query, embedder, len(segments), top_k)
+
+    if resolved_pgvec:
+        pgvec_ranking = [
+            idx
+            for idx, sc in sorted(resolved_pgvec.items(), key=lambda kv: (-kv[1], kv[0]))
+            if 0 <= idx < len(segments) and sc > 0
+        ]
+        if pgvec_ranking:
+            rankings.append(pgvec_ranking)
+            for idx in pgvec_ranking:
+                dense_sims[idx] = max(dense_sims[idx], resolved_pgvec[idx])
 
     fused = _rrf_fuse(rankings)
     ranked_pool = list(fused.keys()) if fused else list(range(len(segments)))
@@ -194,6 +293,16 @@ def retrieve_relevant_segments(
         )
         for idx, is_neighbor in selected.items()
     ]
+
+    if reranker is not None:
+        items.sort(
+            key=lambda r: (-r.rrf_score, -(r.bm25_score + r.char_sim + r.dense_sim), r.orig_index)
+        )
+        items = reranker(query, items)
+        if sort_by == "chronological":
+            items.sort(key=lambda r: r.orig_index)
+        return items
+
     if sort_by == "relevance":
         items.sort(
             key=lambda r: (-r.rrf_score, -(r.bm25_score + r.char_sim + r.dense_sim), r.orig_index)
