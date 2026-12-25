@@ -5,6 +5,7 @@ if (process.env.NODE_ENV !== "production") {
     globalForPrisma.prisma = prisma;
 }
 export { encryptSecret, decryptSecret, encryptIntegrationConfig, decryptIntegrationConfig, } from "./crypto.js";
+export { EMBEDDING_DIMENSIONS, DEFAULT_EMBEDDING_MODEL, formatVectorLiteral, upsertMeetingEmbeddings, searchSimilarMeetingChunks, } from "./embeddings.js";
 export const WORKSPACE_ROLE_RANK = {
     viewer: 1,
     member: 2,

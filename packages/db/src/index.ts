@@ -15,6 +15,17 @@ export {
   encryptIntegrationConfig,
   decryptIntegrationConfig,
 } from "./crypto.js";
+export {
+  EMBEDDING_DIMENSIONS,
+  DEFAULT_EMBEDDING_MODEL,
+  formatVectorLiteral,
+  upsertMeetingEmbeddings,
+  searchSimilarMeetingChunks,
+  type MeetingEmbeddingInput,
+  type SimilarMeetingChunk,
+  type SearchSimilarMeetingChunksOptions,
+  type EmbeddingDbClient,
+} from "./embeddings.js";
 
 export const WORKSPACE_ROLE_RANK: Record<WorkspaceRole, number> = {
   viewer: 1,

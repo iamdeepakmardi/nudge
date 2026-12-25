@@ -2,6 +2,7 @@ import { PrismaClient, type WorkspaceRole } from "@prisma/client";
 export declare const prisma: PrismaClient<import("@prisma/client").Prisma.PrismaClientOptions, never, import("@prisma/client/runtime/library").DefaultArgs>;
 export type { WorkspaceRole };
 export { encryptSecret, decryptSecret, encryptIntegrationConfig, decryptIntegrationConfig, } from "./crypto.js";
+export { EMBEDDING_DIMENSIONS, DEFAULT_EMBEDDING_MODEL, formatVectorLiteral, upsertMeetingEmbeddings, searchSimilarMeetingChunks, type MeetingEmbeddingInput, type SimilarMeetingChunk, type SearchSimilarMeetingChunksOptions, type EmbeddingDbClient, } from "./embeddings.js";
 export declare const WORKSPACE_ROLE_RANK: Record<WorkspaceRole, number>;
 export interface WorkspaceAccessContext {
     workspaceId: string;

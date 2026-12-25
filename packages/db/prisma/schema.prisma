@@ -221,6 +221,7 @@ model Meeting {
   participants       Participant[]
   actionItems        ActionItem[]
   transcriptSegments TranscriptSegment[]
+  embeddings         MeetingEmbedding[]
 
   @@unique([workspaceId, calendarEventId])
   @@index([workspaceId, status])
@@ -241,6 +242,24 @@ model TranscriptSegment {
   createdAt   DateTime @default(now())
 
   @@index([meetingId, startTimeMs])
+}
+
+model MeetingEmbedding {
+  id          String                      @id @default(uuid())
+  meetingId   String
+  meeting     Meeting                     @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  chunkIndex  Int
+  content     String
+  speaker     String?
+  startTimeMs Int                         @default(0)
+  endTimeMs   Int                         @default(0)
+  metadata    Json?
+  embedding   Unsupported("vector(1536)")
+  model       String                      @default("text-embedding-3-small")
+  createdAt   DateTime                    @default(now())
+
+  @@unique([meetingId, chunkIndex])
+  @@index([meetingId])
 }
 
 model Participant {
