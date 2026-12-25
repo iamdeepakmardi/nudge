@@ -6,7 +6,7 @@ import hmac
 import json
 import time
 
-import psycopg2
+import psycopg2  # type: ignore[import-untyped]
 from config import capture_backend_error, settings
 from db_sync import sanitize_pg_dsn
 

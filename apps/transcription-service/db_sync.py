@@ -6,7 +6,7 @@ from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import nats
-import psycopg2
+import psycopg2  # type: ignore[import-untyped]
 from config import capture_backend_error, db, settings
 
 
