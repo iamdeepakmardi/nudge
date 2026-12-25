@@ -66,8 +66,8 @@ flowchart TD
 
 - **🤖 Automated Meeting Bot:** Joins Zoom and Google Meet calls via calendar integration and streams multi-channel audio.
 - **🎙️ Real-Time Live Streaming:** Words appear on the Next.js client with sub-second latency via WebSocket streams.
-- **🧠 Automated Intelligence Pipeline:** LLM extraction for executive summaries, prioritized action items, decisions, and sentiment scores.
-- **🔍 Full-Text Transcript Search:** GIN-indexed PostgreSQL search enabling keyword lookups across historical call logs.
+- **🧠 Automated Intelligence Pipeline:** LangGraph-orchestrated analysis & Q&A workflows (`apps/ai-service/app/graph.py`) with Groq LLM extraction, action-item grounding verification, conditional retry, LangChain prompt/retriever/structured-output wrappers (`lc_components.py`), and Prometheus latency/token/guardrail metrics.
+- **🔍 Hybrid Search & RAG:** Combines PostgreSQL GIN full-text search, BM25, character n-gram cosine similarity, and `pgvector` dense embeddings (`MeetingEmbedding` with HNSW cosine index) fused via Reciprocal Rank Fusion (RRF) and optional reranking.
 - **💳 Idempotent Billing Service:** Built with Go and Dodo Payments webhooks for multi-tier subscription handling.
 - **📊 Observability:** Structured logging with Pino and metric instrumentation via Prometheus & Grafana.
 
@@ -78,8 +78,8 @@ flowchart TD
 - **Frontend:** Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS, Shadcn/ui, TanStack Query
 - **Backend & Microservices:** Node.js, Express, Go, Python (FastAPI)
 - **Event Streaming & Queues:** NATS, BullMQ, Redis
-- **Databases & Storage:** PostgreSQL (Supabase, Prisma ORM), MongoDB, Redis, S3 / Floci (local S3 emulator)
-- **AI & Speech-to-Text:** Deepgram Nova-2 STT, Groq (`openai/gpt-oss-20b` via OpenAI-compatible API)
+- **Databases & Storage:** PostgreSQL (Supabase, Prisma ORM, GIN FTS, `pgvector` HNSW), MongoDB, Redis, S3 / Floci (local S3 emulator)
+- **AI & Speech-to-Text:** Deepgram Nova-2 STT, Groq (`openai/gpt-oss-20b` via OpenAI-compatible API), LangChain & LangGraph (with offline fallbacks when packages are not installed), pluggable OpenAI-compatible embeddings (`LocalHashEmbedder` offline fallback)
 - **Infra & DevOps:** Docker, Docker Compose, GitHub Actions
 
 ---
@@ -103,6 +103,14 @@ pnpm install
 cp .env.example .env
 ```
 Populate `DATABASE_URL` and `DIRECT_URL` (external PostgreSQL / Supabase) plus your provider keys (`DEEPGRAM_API_KEY`, `GROQ_API_KEY`, `RECALL_API_KEY`) before starting the stack.
+
+For `pgvector` + hybrid RAG + LangGraph configuration, set (see `.env.example`):
+- `EMBEDDING_API_KEY` (optional; falls back to deterministic `LocalHashEmbedder` when unset)
+- `EMBEDDING_BASE_URL` (optional OpenAI-compatible embeddings endpoint)
+- `EMBEDDING_MODEL` (default `text-embedding-3-small`) and `EMBEDDING_DIM` (default `1536`, matching `vector(1536)`)
+- `USE_PGVECTOR` (`true`/`false`, default `true`) and `USE_LANGGRAPH` (`true`/`false`, default `true`)
+
+To enable `pgvector` in PostgreSQL / Supabase, apply `packages/db/prisma/migrations/20261225000000_pgvector_embeddings/migration.sql` (via `pnpm --filter @motivecho/db migrate:deploy` or by running `packages/db/prisma/sql/pgvector_embeddings.sql`). Install `apps/ai-service/requirements.txt` to enable native `langchain-*` and `langgraph` execution.
 
 ### 4. Run Services with Docker
 ```bash
