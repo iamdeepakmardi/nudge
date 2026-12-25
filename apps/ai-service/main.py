@@ -16,6 +16,7 @@ from app.analyzer import (
 )
 from app.config import settings
 from app.events import nats_subscriber_loop
+from app.graph import run_qa_graph
 from app.pipeline import handle_meeting_failure, process_meeting
 from app.schemas import (
     AnalyzeRequest,
@@ -75,7 +76,15 @@ async def prometheus_middleware(request: Request, call_next):
 
 @app.get("/health")
 async def health():
-    return {"status": "ok", "service": "ai-service", "model": settings.GROQ_MODEL}
+    return {
+        "status": "ok",
+        "service": "ai-service",
+        "model": settings.GROQ_MODEL,
+        "features": {
+            "pgvector": getattr(settings, "USE_PGVECTOR", True),
+            "langgraph": getattr(settings, "USE_LANGGRAPH", True),
+        },
+    }
 
 
 @app.get("/metrics")
@@ -121,6 +130,14 @@ async def analyze_meeting(req: AnalyzeRequest):
 async def qa_meeting(req: QARequest):
     try:
         segments = [s.model_dump() for s in req.segments]
+        if getattr(settings, "USE_LANGGRAPH", True):
+            return await asyncio.to_thread(
+                run_qa_graph,
+                req.meeting_id,
+                req.question,
+                segments,
+                qa_fn=answer_meeting_question,
+            )
         return await asyncio.to_thread(answer_meeting_question, req.question, segments)
     except Exception as exc:
         ERRORS_TOTAL.labels(service="ai-service", type=type(exc).__name__).inc()
